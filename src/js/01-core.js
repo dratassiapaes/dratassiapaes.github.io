@@ -1,0 +1,351 @@
+/* ================= Utilidades ================= */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const js = s => esc(JSON.stringify(String(s ?? '')));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const brl = v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const numBR = v => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+const num = v => { if (typeof v === 'number') return v; let s = String(v ?? '').trim(); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); return parseFloat(s) || 0; };
+const sum = (arr, k) => arr.reduce((s, x) => s + (Number(k ? x[k] : x) || 0), 0);
+const digits = s => String(s || '').replace(/\D/g, '');
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const todayISO = () => iso(new Date());
+const parseISO = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
+const fmtDate = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
+const addDays = (s, n) => { const d = parseISO(s); d.setDate(d.getDate() + n); return iso(d); };
+const addMonths = (s, n) => { const d = parseISO(s); const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(day, last)); return iso(d); };
+const diffDays = (a, b) => Math.round((parseISO(b) - parseISO(a)) / 864e5);
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const MES_C = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const DIAS_C = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const dataExtenso = s => { const d = parseISO(s); return `${d.getDate()} de ${MESES[d.getMonth()].toLowerCase()} de ${d.getFullYear()}`; };
+const fmtDiaSemana = s => { const d = parseISO(s); return `${DIAS[d.getDay()]}, ${d.getDate()} de ${MESES[d.getMonth()].toLowerCase()}`; };
+const idade = nasc => { if (!nasc) return ''; const n = parseISO(nasc), h = new Date(); let a = h.getFullYear() - n.getFullYear(); const m = h.getMonth() - n.getMonth(); if (m < 0 || (m === 0 && h.getDate() < n.getDate())) a--; return a; };
+const hm2min = s => { const [h, m] = String(s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+const min2hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const maskPhone = v => { const d = digits(v).slice(0, 11); if (d.length > 10) return d.replace(/^(\d{2})(\d{5})(\d{0,4}).*/, '($1) $2-$3'); if (d.length > 6) return d.replace(/^(\d{2})(\d{4})(\d{0,4}).*/, '($1) $2-$3'); if (d.length > 2) return d.replace(/^(\d{2})(\d{0,5})/, '($1) $2'); return d; };
+const maskCPF = v => { const d = digits(v).slice(0, 11); return d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2'); };
+const maskCEP = v => digits(v).slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2');
+const initials = n => String(n || '?').trim().split(/\s+/).filter(Boolean).map((p, i, a) => (i === 0 || i === a.length - 1) ? p[0] : '').join('').toUpperCase().slice(0, 2);
+const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const fillTpl = (tpl, vars) => String(tpl || '').replace(/\{\{(\w+)\}\}/g, (m, k) => vars[k] ?? '');
+const setPath = (o, path, v) => { const ks = path.split('.'); let c = o; ks.slice(0, -1).forEach(k => { c[k] = c[k] || {}; c = c[k]; }); c[ks[ks.length - 1]] = v; };
+const clone = o => JSON.parse(JSON.stringify(o));
+const debounce = (fn, ms = 250) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+const cpfValido = c => { c = digits(c); if (c.length !== 11 || /^(\d)\1+$/.test(c)) return false; let s = 0; for (let i = 0; i < 9; i++) s += +c[i] * (10 - i); let r = (s * 10) % 11 % 10; if (r !== +c[9]) return false; s = 0; for (let i = 0; i < 10; i++) s += +c[i] * (11 - i); r = (s * 10) % 11 % 10; return r === +c[10]; };
+
+function waLink(tel, msg) { let d = digits(tel); if (!d) return null; if (d.length <= 11) d = '55' + d; return `https://wa.me/${d}?text=${encodeURIComponent(msg || '')}`; }
+function openWA(tel, msg) { const l = waLink(tel, msg); if (!l) return UI.toast('Paciente sem celular cadastrado', 'err'); window.open(l, '_blank'); }
+
+function readImage(file, max = 1600, q = 0.84) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.width, h = img.height; const s = Math.min(1, max / Math.max(w, h)); w = Math.round(w * s); h = Math.round(h * s);
+        const c = document.createElement('canvas'); c.width = w; c.height = h; const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
+        res(c.toDataURL('image/jpeg', q));
+      };
+      img.onerror = () => rej(new Error('Imagem inválida'));
+      img.src = r.result;
+    };
+    r.onerror = rej; r.readAsDataURL(file);
+  });
+}
+function readPNG(file, max = 900) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => { const img = new Image(); img.onload = () => { const s = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL('image/png')); }; img.onerror = rej; img.src = r.result; }; r.onerror = rej; r.readAsDataURL(file); });
+}
+function pickFiles(accept = 'image/*', multiple = false) {
+  return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.multiple = multiple; i.style.display = 'none'; document.body.appendChild(i); i.onchange = () => { res([...i.files]); i.remove(); }; i.click(); });
+}
+function downloadFile(name, content, type = 'application/json') {
+  const blob = content instanceof Blob ? content : new Blob([content], { type });
+  const file = new File([blob], name, { type });
+  if (navigator.canShare && navigator.canShare({ files: [file] }) && /iPad|iPhone|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document) {
+    navigator.share({ files: [file], title: name }).catch(() => {});
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+function toCSV(rows) { return '﻿' + rows.map(r => r.map(v => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(';')).join('\n'); }
+
+/* ================= Ícones ================= */
+const ICONS = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/>',
+  calendar: '<rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2 .7 3.5 2.8 3.5 5.7"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>',
+  clipboard: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4M9 10h6M9 14h6M9 18h3"/>',
+  wallet: '<rect x="2.5" y="6" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M16.5 15h1.5M5.5 6l9-3 2 3"/>',
+  box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+  sparkles: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  heart: '<path d="M12 20s-7.5-4.6-9.3-9.2C1.4 7.4 3.6 4 7 4c2 0 3.5 1.1 5 3 1.5-1.9 3-3 5-3 3.4 0 5.6 3.4 4.3 6.8C19.5 15.4 12 20 12 20z"/>',
+  chart: '<path d="M3 3v18h18"/><path d="M7.5 16v-4M12 16V8M16.5 16v-6"/>',
+  settings: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  phone: '<path d="M5 3.5h3.5l1.8 4.5-2.3 1.4a11 11 0 0 0 6.6 6.6l1.4-2.3 4.5 1.8V19a2 2 0 0 1-2 2A17 17 0 0 1 3 5.5a2 2 0 0 1 2-2z"/>',
+  wa: '<path d="M3.5 20.5l1.3-4.2A8.5 8.5 0 1 1 8 19.4z"/><path d="M9 8.5c0 3.5 2.8 6.5 6.5 6.5l1-1.6-2-1-1 .9a5 5 0 0 1-2.8-2.8l.9-1-1-2z"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 13h11l1-13M9 7V4h6v3"/>',
+  print: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+  camera: '<path d="M3 8.5A2.5 2.5 0 0 1 5.5 6H8l1.5-2h5L16 6h2.5A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.5"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  left: '<path d="m15 5-7 7 7 7"/>', right: '<path d="m9 5 7 7-7 7"/>',
+  tooth: '<path d="M7 3c-2.5 0-4 2-4 4.5 0 3 1.5 4.5 2 7 .5 3 1 6.5 2.8 6.5 1.7 0 1.7-5 4.2-5s2.5 5 4.2 5c1.8 0 2.3-3.5 2.8-6.5.5-2.5 2-4 2-7C21 5 19.5 3 17 3c-2 0-3 1-5 1S9 3 7 3z"/>',
+  file: '<path d="M6 2.5h8l5 5v14H6z"/><path d="M14 2.5v5h5M9 13h7M9 17h7"/>',
+  lock: '<rect x="4.5" y="10.5" width="15" height="10.5" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', upload: '<path d="M12 15V3M7 8l5-5 5 5M4 20h16"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  alert: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/>',
+  gift: '<rect x="3" y="8" width="18" height="4"/><path d="M5 12v9h14v-9M12 8v13M12 8C10 4 7 4 7 6s3 2 5 2c2 0 5 0 5-2s-3-2-5 2"/>',
+  more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  face: '<circle cx="12" cy="12" r="9"/><path d="M9 10h.01M15 10h.01M8.5 15c1 1.2 2.2 1.8 3.5 1.8s2.5-.6 3.5-1.8"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
+  money: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/>',
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>', down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
+  pen: '<path d="M3 20c3-1 4-4 6-4s1 3 3 3 3-6 5-6 1 4 4 4"/><path d="m14 3 4 4-7 7H7v-4z"/>',
+  history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+  star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  shield: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.6-4.5L3 9M4 13a8 8 0 0 0 14.6 4.5L21 15"/><path d="M3 4v5h5M21 20v-5h-5"/>',
+};
+const icon = (n, s = 20, sw = 1.8) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ''}</svg>`;
+
+/* ================= Banco de dados (IndexedDB) ================= */
+const COLS = ['patients', 'appointments', 'procedures', 'budgets', 'transactions', 'products', 'stockMoves', 'records', 'documents', 'facemaps', 'photos', 'settings',
+  'waitlist', 'tasks', 'plans', 'perio', 'packages', 'labs', 'sterilizations', 'leads', 'surveys', 'suppliers', 'cashClosings'];
+const LAZY = ['photos'];
+const DB = {
+  db: null, cache: {},
+  open() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open('clinica-studio', 3);
+      r.onupgradeneeded = () => {
+        localStorage.removeItem('cs_seq'); // versão nova conhece coleções novas: baixa tudo de novo
+        const db = r.result;
+        COLS.forEach(c => { if (!db.objectStoreNames.contains(c)) { const s = db.createObjectStore(c, { keyPath: 'id' }); if (c === 'photos') s.createIndex('pacienteId', 'pacienteId'); } });
+        if (!db.objectStoreNames.contains('outbox')) db.createObjectStore('outbox', { keyPath: 'id' });
+      };
+      r.onsuccess = () => { this.db = r.result; res(); };
+      r.onerror = () => rej(r.error);
+    });
+  },
+  req(r) { return new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  done(tx) { return new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); }); },
+  async loadAll() { for (const c of COLS) this.cache[c] = LAZY.includes(c) ? [] : await this.req(this.db.transaction(c).objectStore(c).getAll()); },
+  all(c) { return this.cache[c]; },
+  get(c, id) { return this.cache[c].find(x => x.id === id); },
+  _cachePut(c, obj) { if (LAZY.includes(c)) return; const arr = this.cache[c]; const i = arr.findIndex(x => x.id === obj.id); if (i >= 0) arr[i] = obj; else arr.push(obj); },
+  put(c, obj) {
+    if (!obj.id) obj.id = uid();
+    obj.atualizadoEm = new Date().toISOString();
+    this._cachePut(c, obj);
+    const tx = this.db.transaction(c, 'readwrite'); tx.objectStore(c).put(obj);
+    tx.onerror = () => UI.toast('Erro ao salvar: ' + (tx.error && tx.error.message), 'err');
+    Cloud.mark(c, obj.id, false);
+    return obj;
+  },
+  del(c, id) {
+    if (!LAZY.includes(c)) this.cache[c] = this.cache[c].filter(x => x.id !== id);
+    this.db.transaction(c, 'readwrite').objectStore(c).delete(id);
+    Cloud.mark(c, id, true);
+  },
+  // gravação vinda da nuvem: não marca para reenvio
+  async applyRemote(c, id, obj) {
+    const tx = this.db.transaction(c, 'readwrite');
+    if (obj) { tx.objectStore(c).put(obj); this._cachePut(c, obj); }
+    else { tx.objectStore(c).delete(id); if (!LAZY.includes(c)) this.cache[c] = this.cache[c].filter(x => x.id !== id); }
+    await this.done(tx);
+  },
+  photosOf(pid) { return this.req(this.db.transaction('photos').objectStore('photos').index('pacienteId').getAll(pid)); },
+  allPhotos() { return this.req(this.db.transaction('photos').objectStore('photos').getAll()); },
+  async exportAll() { const out = { app: 'Clinica Studio', versao: 1, exportadoEm: new Date().toISOString(), dados: {} }; for (const c of COLS) out.dados[c] = await this.req(this.db.transaction(c).objectStore(c).getAll()); return out; },
+  async importAll(data, { silent = false } = {}) {
+    const sync = !silent && Cloud.on(); const marks = [];
+    for (const c of COLS) {
+      const s0 = this.db.transaction(c).objectStore(c);
+      if (sync) (await this.req(s0.getAllKeys())).forEach(id => marks.push([c, id, true]));
+      const tx = this.db.transaction(c, 'readwrite'); const s = tx.objectStore(c); s.clear(); (data[c] || []).forEach(o => { s.put(o); if (sync) marks.push([c, o.id, false]); });
+      await this.done(tx);
+    }
+    await this.loadAll();
+    if (sync) await Cloud.markMany(marks);
+  },
+  async clearAll() { await this.importAll({}); },
+};
+const S = () => DB.get('settings', 'main');
+const saveS = () => DB.put('settings', S());
+const pac = id => DB.get('patients', id);
+const pacNome = id => (pac(id) || {}).nome || '—';
+const proc = id => DB.get('procedures', id);
+
+/* ================= UI ================= */
+const UI = {
+  toast(msg, type = 'ok') {
+    const t = document.createElement('div'); t.className = 'toast ' + type; t.textContent = msg; $('#toasts').appendChild(t);
+    requestAnimationFrame(() => t.classList.add('show'));
+    setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 2600);
+  },
+  modal({ title, body = '', size = '', actions = [], left = [], onClose, onOpen }) {
+    const ov = document.createElement('div'); ov.className = 'overlay';
+    ov.innerHTML = `<div class="modal ${size}" role="dialog"><div class="modal-h"><h2>${title}</h2><button class="btn ghost icon" data-x>${icon('x')}</button></div><div class="modal-b">${body}</div>${(actions.length || left.length) ? '<div class="modal-f"></div>' : ''}</div>`;
+    const m = ov.firstElementChild; m._onClose = onClose;
+    const foot = $('.modal-f', m);
+    const mk = (a, isLeft) => {
+      const b = document.createElement('button'); b.className = 'btn ' + (a.cls || '') + (isLeft ? ' ' : ''); b.innerHTML = (a.icon ? icon(a.icon, 18) : '') + (a.label ? `<span>${a.label}</span>` : '');
+      b.onclick = async () => { const r = await a.onClick?.(m); if (r !== false && !a.keep) UI.close(m); };
+      return b;
+    };
+    if (foot) {
+      if (left.length) { const l = document.createElement('div'); l.className = 'btns left'; left.forEach(a => l.appendChild(mk(a, true))); foot.appendChild(l); }
+      actions.forEach(a => foot.appendChild(mk(a)));
+    }
+    $('[data-x]', m).onclick = () => UI.close(m);
+    ov.addEventListener('mousedown', e => { if (e.target === ov) ov._down = true; });
+    ov.addEventListener('click', e => { if (e.target === ov && ov._down) UI.close(m); ov._down = false; });
+    $('#modals').appendChild(ov);
+    const first = $('input:not([type=checkbox]):not([type=radio]):not([readonly]),textarea', m);
+    if (first && !('ontouchend' in document)) setTimeout(() => first.focus(), 60);
+    onOpen?.(m);
+    return m;
+  },
+  close(m) {
+    const ov = m ? m.closest('.overlay') : $('#modals .overlay:last-child');
+    if (!ov) return; const md = ov.firstElementChild; ov.remove(); md._onClose?.();
+  },
+  confirm(msg, { ok = 'Confirmar', danger = false, title = 'Confirmar' } = {}) {
+    return new Promise(res => {
+      UI.modal({ title, size: 'sm', body: `<p style="margin:0">${msg}</p>`, onClose: () => res(false), actions: [
+        { label: 'Cancelar', cls: 'ghost' },
+        { label: ok, cls: danger ? 'danger' : 'primary', onClick: m => { m._onClose = null; res(true); } },
+      ] });
+    });
+  },
+  sheet(title, html) { return UI.modal({ title, body: html, size: 'sm' }); },
+};
+
+/* ================= Formulários ================= */
+const F = {
+  wrap: (label, inner, col = '') => `<label class="fld ${col}"><span>${label}</span>${inner}</label>`,
+  input(label, name, val = '', o = {}) {
+    return this.wrap(label, `<input name="${name}" type="${o.type || 'text'}" value="${esc(val ?? '')}" ${o.ph ? `placeholder="${esc(o.ph)}"` : ''} ${o.attrs || ''}>`, o.col);
+  },
+  money(label, name, val = '', o = {}) { return this.input(label, name, val === '' ? '' : val, { ...o, type: 'number', attrs: `step="0.01" min="0" inputmode="decimal" ${o.attrs || ''}` }); },
+  phone(label, name, val = '', o = {}) { return this.input(label, name, val, { ...o, type: 'tel', attrs: `inputmode="tel" oninput="this.value=maskPhone(this.value)" ${o.attrs || ''}` }); },
+  textarea(label, name, val = '', o = {}) { return this.wrap(label, `<textarea name="${name}" rows="${o.rows || 3}" ${o.ph ? `placeholder="${esc(o.ph)}"` : ''} ${o.attrs || ''}>${esc(val ?? '')}</textarea>`, o.col); },
+  select(label, name, opts, val = '', o = {}) {
+    const html = opts.map(op => { const [v, l] = Array.isArray(op) ? op : [op, op]; return `<option value="${esc(v)}" ${String(v) === String(val ?? '') ? 'selected' : ''}>${esc(l)}</option>`; }).join('');
+    return this.wrap(label, `<select name="${name}" ${o.attrs || ''}>${o.empty !== undefined ? `<option value="">${esc(o.empty)}</option>` : ''}${html}</select>`, o.col);
+  },
+  check(label, name, checked, o = {}) { return `<label class="chk ${o.col || ''}"><input type="checkbox" name="${name}" ${checked ? 'checked' : ''} ${o.attrs || ''}><span>${label}</span></label>`; },
+  chips(name, opts, selected = []) { return `<div class="chips">${opts.map(op => { const [v, l] = Array.isArray(op) ? op : [op, op]; return `<label class="chip"><input type="checkbox" name="${name}[]" value="${esc(v)}" ${selected.includes(v) ? 'checked' : ''}>${esc(l)}</label>`; }).join('')}</div>`; },
+  read(el) {
+    const o = {};
+    $$('[name]', el).forEach(i => {
+      if (i.closest('[data-skip]')) return;
+      const n = i.name;
+      if (n.endsWith('[]')) { const k = n.slice(0, -2); const cur = k.split('.').reduce((a, p) => a?.[p], o) || []; if (i.checked) cur.push(i.value); setPath(o, k, cur); return; }
+      let v;
+      if (i.type === 'checkbox') v = i.checked;
+      else if (i.type === 'radio') { if (!i.checked) { if (!(n.split('.').reduce((a, p) => a?.[p], o))) setPath(o, n, ''); return; } v = i.value; }
+      else if (i.type === 'number') v = i.value === '' ? '' : num(i.value);
+      else v = i.value.trim();
+      setPath(o, n, v);
+    });
+    return o;
+  },
+};
+function patientSelect(name, selected = '', col = '') {
+  const ps = DB.all('patients').filter(p => p.ativo !== false || p.id === selected).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const opts = ps.map(p => `<option value="${p.id}" ${p.id === selected ? 'selected' : ''}>${esc(p.nome)}${p.celular ? ' · ' + esc(p.celular) : ''}</option>`).join('');
+  return `<div class="fld ${col}"><span>Paciente</span><div style="display:flex;gap:6px"><input type="search" placeholder="Buscar paciente..." data-skip style="flex:1" oninput="filterPatientSelect(this)"><button type="button" class="btn icon" title="Novo paciente" onclick="App.quickPatient(this)">${icon('plus')}</button></div><select name="${name}" style="margin-top:6px"><option value="">— selecione —</option>${opts}</select></div>`;
+}
+function filterPatientSelect(inp) {
+  const sel = inp.closest('.fld').querySelector('select'); const q = norm(inp.value);
+  let first = null;
+  [...sel.options].forEach(o => { if (!o.value) return; const show = !q || norm(o.textContent).includes(q) || digits(o.textContent).includes(digits(inp.value) || '§'); o.hidden = !show; o.disabled = !show; if (show && !first) first = o; });
+  if (q && first && (sel.selectedOptions[0]?.disabled || !sel.value)) sel.value = first.value;
+}
+function procCheckList(name, selected = []) {
+  const groups = {};
+  DB.all('procedures').filter(p => p.ativo !== false).forEach(p => (groups[p.categoria] = groups[p.categoria] || []).push(p));
+  return `<div class="checklist">${Object.keys(groups).sort().map(g => `<div class="grp">${esc(g)}</div>` + groups[g].sort((a, b) => a.nome.localeCompare(b.nome)).map(p => `<label class="chk"><input type="checkbox" name="${name}[]" value="${p.id}" data-preco="${p.preco || 0}" data-dur="${p.duracao || 0}" ${selected.includes(p.id) ? 'checked' : ''}><span style="flex:1">${esc(p.nome)}</span><span class="muted small">${brl(p.preco)}</span></label>`).join('')).join('') || '<div class="muted small" style="padding:10px 0">Cadastre procedimentos em Procedimentos.</div>'}</div>`;
+}
+const procOptions = () => DB.all('procedures').filter(p => p.ativo !== false).sort((a, b) => (a.categoria + a.nome).localeCompare(b.categoria + b.nome)).map(p => [p.id, `${p.nome} (${p.categoria})`]);
+const prodOptions = () => DB.all('products').sort((a, b) => a.nome.localeCompare(b.nome)).map(p => [p.id, `${p.nome} — saldo ${numBR(Stock.saldo(p))} ${p.unidade || ''}`]);
+
+/* ================= Assinatura ================= */
+function signaturePad(title = 'Assinatura') {
+  return new Promise(res => {
+    let has = false, done = false;
+    const m = UI.modal({
+      title, size: 'lg', body: `<p class="muted small" style="margin-top:0">Assine com o dedo ou com o Apple Pencil dentro da área tracejada.</p><canvas class="sigpad"></canvas>`,
+      onClose: () => { if (!done) res(null); },
+      actions: [
+        { label: 'Limpar', cls: 'ghost', keep: true, onClick: () => { ctx.clearRect(0, 0, c.width, c.height); has = false; } },
+        { label: 'Cancelar', cls: 'ghost' },
+        { label: 'Confirmar assinatura', cls: 'primary', icon: 'check', onClick: () => { if (!has) { UI.toast('Faça a assinatura primeiro', 'err'); return false; } done = true; res(c.toDataURL('image/png')); } },
+      ],
+    });
+    const c = $('canvas', m); const dpr = window.devicePixelRatio || 1;
+    c.width = c.clientWidth * dpr; c.height = c.clientHeight * dpr;
+    const ctx = c.getContext('2d'); ctx.scale(dpr, dpr); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1a1a2e';
+    let drawing = false, lx = 0, ly = 0;
+    const pos = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    c.onpointerdown = e => { drawing = true; c.setPointerCapture(e.pointerId); [lx, ly] = pos(e); e.preventDefault(); };
+    c.onpointermove = e => {
+      if (!drawing) return; const [x, y] = pos(e);
+      ctx.lineWidth = e.pointerType === 'pen' ? 1 + (e.pressure || .5) * 2.6 : 2.4;
+      ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(x, y); ctx.stroke(); lx = x; ly = y; has = true; e.preventDefault();
+    };
+    c.onpointerup = c.onpointercancel = () => { drawing = false; };
+  });
+}
+
+/* ================= Impressão / PDF ================= */
+function docHeader() {
+  const c = S().clinica;
+  if (c.logoCompleto) return `<div class="phd brandhd"><img src="${c.logoCompleto}"><div>${c.cro ? esc(c.cro) + ' · ' : ''}${esc([c.endereco, c.cidade].filter(Boolean).join(' · '))}${c.telefone ? ' · ' + esc(c.telefone) : ''}${c.instagram ? ' · ' + esc(c.instagram) : ''}</div></div>`;
+  return `<div class="phd">${c.logo ? `<img src="${c.logo}">` : ''}<div><h2>${esc(c.nome)}</h2><div>${esc([c.titulo, c.profissional].filter(Boolean).join(' '))}${c.cro ? ' — ' + esc(c.cro) : ''}${c.especialidade ? ' · ' + esc(c.especialidade) : ''}</div><div>${esc([c.endereco, c.cidade].filter(Boolean).join(' · '))}${c.telefone ? ' · ' + esc(c.telefone) : ''}${c.instagram ? ' · ' + esc(c.instagram) : ''}</div></div></div>`;
+}
+function docFooter() { const c = S().clinica; return `<div class="foot">${esc(c.nome)}${c.documento ? ' · ' + esc(c.documento) : ''}${c.email ? ' · ' + esc(c.email) : ''}</div>`; }
+function profSig(assin) { const c = S().clinica; return `<div>${assin ? `<img src="${assin}">` : ''}${esc(c.profissional ? [c.titulo, c.profissional].filter(Boolean).join(' ') : 'Profissional')}<br>${esc(c.cro)}</div>`; }
+function printDoc(title, inner, { sigPaciente = null, pacienteNome = '', semAssinatura = false, assinaturaProf = null } = {}) {
+  const sig = semAssinatura ? '' : `<div class="sig">${pacienteNome !== null ? `<div>${sigPaciente ? `<img src="${sigPaciente}">` : ''}${esc(pacienteNome || 'Paciente')}</div>` : ''}${profSig(assinaturaProf || S().clinica.assinatura)}</div>`;
+  $('#print-area').innerHTML = `<div class="pdoc">${docHeader()}${title ? `<h1>${esc(title)}</h1>` : ''}${inner}${sig}${docFooter()}</div>`;
+  setTimeout(() => window.print(), 120);
+}
+
+/* ================= Estoque (lógica) ================= */
+const Stock = {
+  saldo: p => sum(p.lotes || [], 'qtd'),
+  proxValidade: p => (p.lotes || []).filter(l => l.qtd > 0 && l.validade).map(l => l.validade).sort()[0] || '',
+  entrada(prodId, { qtd, lote = '', validade = '', custo = 0, data = todayISO(), obs = '', fornecedor = '' }) {
+    const p = DB.get('products', prodId); if (!p) return;
+    p.lotes = p.lotes || [];
+    let l = p.lotes.find(x => (x.lote || '') === (lote || '') && (x.validade || '') === (validade || ''));
+    if (l) l.qtd = +(l.qtd + qtd).toFixed(3); else p.lotes.push({ lote, validade, qtd });
+    if (custo) p.custo = custo;
+    DB.put('products', p);
+    DB.put('stockMoves', { tipo: 'entrada', produtoId: prodId, qtd, lote, validade, custo, data, obs, fornecedor });
+  },
+  saida(prodId, { qtd, lote = '', data = todayISO(), motivo = 'Uso em procedimento', pacienteId = '', ref = '' }) {
+    const p = DB.get('products', prodId); if (!p || !qtd) return;
+    p.lotes = p.lotes || [];
+    let rest = qtd; const usados = [];
+    const ordem = [...p.lotes].sort((a, b) => (lote && a.lote === lote ? -1 : lote && b.lote === lote ? 1 : 0) || (a.validade || '9999').localeCompare(b.validade || '9999'));
+    for (const l of ordem) { if (rest <= 0) break; if (l.qtd <= 0) continue; const t = Math.min(l.qtd, rest); l.qtd = +(l.qtd - t).toFixed(3); rest = +(rest - t).toFixed(3); usados.push(l.lote || 's/ lote'); }
+    if (rest > 0) { const l = p.lotes.find(x => !x.lote) || (p.lotes.push({ lote: '', validade: '', qtd: 0 }), p.lotes[p.lotes.length - 1]); l.qtd = +(l.qtd - rest).toFixed(3); }
+    p.lotes = p.lotes.filter(l => l.qtd !== 0 || !l.lote);
+    DB.put('products', p);
+    DB.put('stockMoves', { tipo: 'saida', produtoId: prodId, qtd, lote: lote || usados.join(', '), data, motivo, pacienteId, ref });
+  },
+};
