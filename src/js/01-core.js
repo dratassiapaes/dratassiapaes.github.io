@@ -117,7 +117,7 @@ const ICONS = {
   shield: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14.6-4.5L3 9M4 13a8 8 0 0 0 14.6 4.5L21 15"/><path d="M3 4v5h5M21 20v-5h-5"/>',
 };
-const icon = (n, s = 20, sw = 1.8) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ''}</svg>`;
+const icon = (n, s = 20, sw = 1.8) => `<svg class="ic" data-i="${n}" aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ''}</svg>`;
 
 /* ================= Banco de dados (IndexedDB) ================= */
 const COLS = ['patients', 'appointments', 'procedures', 'budgets', 'transactions', 'products', 'stockMoves', 'records', 'documents', 'facemaps', 'photos', 'settings',
@@ -125,17 +125,22 @@ const COLS = ['patients', 'appointments', 'procedures', 'budgets', 'transactions
 const LAZY = ['photos'];
 const DB = {
   db: null, cache: {},
-  open() {
+  open(versao = 4) {
     return new Promise((res, rej) => {
-      const r = indexedDB.open('clinica-studio', 3);
+      const r = indexedDB.open('clinica-studio', versao || undefined);
       r.onupgradeneeded = () => {
-        localStorage.removeItem('cs_seq'); // versão nova conhece coleções novas: baixa tudo de novo
         const db = r.result;
         COLS.forEach(c => { if (!db.objectStoreNames.contains(c)) { const s = db.createObjectStore(c, { keyPath: 'id' }); if (c === 'photos') s.createIndex('pacienteId', 'pacienteId'); } });
-        if (!db.objectStoreNames.contains('outbox')) db.createObjectStore('outbox', { keyPath: 'id' });
+        // apoio da sincronização e da segurança (02-sync.js e 30-config.js)
+        ['outbox', 'sombra', 'chegadas', 'conflitos', 'copias', 'atividades'].forEach(n => { if (!db.objectStoreNames.contains(n)) db.createObjectStore(n, { keyPath: 'id' }); });
       };
-      r.onsuccess = () => { this.db = r.result; res(); };
-      r.onerror = () => rej(r.error);
+      r.onsuccess = () => {
+        this.db = r.result; res();
+        this.db.onversionchange = () => { this.db.close(); location.reload(); }; // outra aba abriu uma versão mais nova
+        this.db.onclose = () => { this.open().catch(() => {}); }; // o iPad às vezes derruba o banco em segundo plano
+      };
+      // app antigo em cache com banco mais novo: abre na versão que existir
+      r.onerror = () => r.error?.name === 'VersionError' && versao ? this.open(null).then(res, rej) : rej(r.error);
     });
   },
   req(r) { return new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
@@ -148,36 +153,30 @@ const DB = {
     if (!obj.id) obj.id = uid();
     obj.atualizadoEm = new Date().toISOString();
     this._cachePut(c, obj);
-    const tx = this.db.transaction(c, 'readwrite'); tx.objectStore(c).put(obj);
-    tx.onerror = () => UI.toast('Erro ao salvar: ' + (tx.error && tx.error.message), 'err');
-    Cloud.mark(c, obj.id, false);
+    Cloud.gravar(c, obj.id, obj); // grava o registro e a pendência de envio juntos
     return obj;
   },
   del(c, id) {
     if (!LAZY.includes(c)) this.cache[c] = this.cache[c].filter(x => x.id !== id);
-    this.db.transaction(c, 'readwrite').objectStore(c).delete(id);
-    Cloud.mark(c, id, true);
-  },
-  // gravação vinda da nuvem: não marca para reenvio
-  async applyRemote(c, id, obj) {
-    const tx = this.db.transaction(c, 'readwrite');
-    if (obj) { tx.objectStore(c).put(obj); this._cachePut(c, obj); }
-    else { tx.objectStore(c).delete(id); if (!LAZY.includes(c)) this.cache[c] = this.cache[c].filter(x => x.id !== id); }
-    await this.done(tx);
+    Cloud.gravar(c, id, null);
+    Ativ.exclusao(c);
   },
   photosOf(pid) { return this.req(this.db.transaction('photos').objectStore('photos').index('pacienteId').getAll(pid)); },
   allPhotos() { return this.req(this.db.transaction('photos').objectStore('photos').getAll()); },
   async exportAll() { const out = { app: 'Clinica Studio', versao: 1, exportadoEm: new Date().toISOString(), dados: {} }; for (const c of COLS) out.dados[c] = await this.req(this.db.transaction(c).objectStore(c).getAll()); return out; },
-  async importAll(data, { silent = false } = {}) {
-    const sync = !silent && Cloud.on(); const marks = [];
-    for (const c of COLS) {
-      const s0 = this.db.transaction(c).objectStore(c);
-      if (sync) (await this.req(s0.getAllKeys())).forEach(id => marks.push([c, id, true]));
-      const tx = this.db.transaction(c, 'readwrite'); const s = tx.objectStore(c); s.clear(); (data[c] || []).forEach(o => { s.put(o); if (sync) marks.push([c, o.id, false]); });
-      await this.done(tx);
-    }
-    await this.loadAll();
-    if (sync) await Cloud.markMany(marks);
+  // troca todos os dados de uma vez: ou entra tudo, ou nada muda
+  async importAll(data, { silent = false, manterFotos = false } = {}) {
+    const cols = COLS.filter(c => !(manterFotos && c === 'photos')); const marca = !silent && Cloud.rastreia();
+    const tx = this.db.transaction([...cols, 'outbox'], 'readwrite'), fila = tx.objectStore('outbox'), fim = this.done(tx);
+    try {
+      for (const c of cols) {
+        const s = tx.objectStore(c), antes = marca ? await this.req(s.getAllKeys()) : [];
+        antes.forEach(id => fila.put(Cloud.item(c, id, true)));
+        s.clear(); (data[c] || []).forEach(o => { s.put(o); if (marca) fila.put(Cloud.item(c, o.id, false)); });
+      }
+    } catch (e) { fim.catch(() => {}); try { tx.abort(); } catch {} throw e; }
+    await fim; await this.loadAll();
+    if (marca) Cloud.soon(500);
   },
   async clearAll() { await this.importAll({}); },
 };
@@ -190,47 +189,81 @@ const proc = id => DB.get('procedures', id);
 /* ================= UI ================= */
 const UI = {
   toast(msg, type = 'ok') {
-    const t = document.createElement('div'); t.className = 'toast ' + type; t.textContent = msg; $('#toasts').appendChild(t);
+    const t = document.createElement('div'); t.className = 'toast ' + type; t.setAttribute('role', type === 'err' ? 'alert' : 'status'); t.textContent = msg; $('#toasts').appendChild(t);
     requestAnimationFrame(() => t.classList.add('show'));
-    setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 2600);
+    setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, Math.max(type === 'err' ? 4000 : 2600, String(msg).length * 55));
   },
   modal({ title, body = '', size = '', actions = [], left = [], onClose, onOpen }) {
-    const ov = document.createElement('div'); ov.className = 'overlay';
-    ov.innerHTML = `<div class="modal ${size}" role="dialog"><div class="modal-h"><h2>${title}</h2><button class="btn ghost icon" data-x>${icon('x')}</button></div><div class="modal-b">${body}</div>${(actions.length || left.length) ? '<div class="modal-f"></div>' : ''}</div>`;
-    const m = ov.firstElementChild; m._onClose = onClose;
+    const ov = document.createElement('div'); ov.className = 'overlay'; const tid = 'mt' + uid();
+    ov.innerHTML = `<div class="modal ${size}" role="dialog" aria-modal="true" aria-labelledby="${tid}" tabindex="-1"><div class="modal-h"><h2 id="${tid}">${title}</h2><button type="button" class="btn ghost icon" data-x aria-label="Fechar">${icon('x')}</button></div><div class="modal-b">${body}</div>${(actions.length || left.length) ? '<div class="modal-f"></div>' : ''}</div>`;
+    const m = ov.firstElementChild; m._onClose = onClose; m._volta = document.activeElement;
     const foot = $('.modal-f', m);
-    const mk = (a, isLeft) => {
-      const b = document.createElement('button'); b.className = 'btn ' + (a.cls || '') + (isLeft ? ' ' : ''); b.innerHTML = (a.icon ? icon(a.icon, 18) : '') + (a.label ? `<span>${a.label}</span>` : '');
-      b.onclick = async () => { const r = await a.onClick?.(m); if (r !== false && !a.keep) UI.close(m); };
+    const mk = a => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + (a.cls || ''); b.innerHTML = (a.icon ? icon(a.icon, 18) : '') + (a.label ? `<span>${a.label}</span>` : '');
+      if (!a.label && a.icon) b.setAttribute('aria-label', a.title || UI.ROTULOS[a.icon] || 'Ação');
+      // trava o botão enquanto a ação roda, para um toque duplo não gravar duas vezes
+      b.onclick = async () => { if (b._ocupado) return; b._ocupado = true; try { const r = await a.onClick?.(m); if (r !== false && !a.keep) UI.close(m); } finally { b._ocupado = false; } };
       return b;
     };
     if (foot) {
-      if (left.length) { const l = document.createElement('div'); l.className = 'btns left'; left.forEach(a => l.appendChild(mk(a, true))); foot.appendChild(l); }
+      if (left.length) { const l = document.createElement('div'); l.className = 'btns left'; left.forEach(a => l.appendChild(mk(a))); foot.appendChild(l); }
       actions.forEach(a => foot.appendChild(mk(a)));
     }
     $('[data-x]', m).onclick = () => UI.close(m);
-    ov.addEventListener('mousedown', e => { if (e.target === ov) ov._down = true; });
-    ov.addEventListener('click', e => { if (e.target === ov && ov._down) UI.close(m); ov._down = false; });
-    $('#modals').appendChild(ov);
+    ov.addEventListener('mousedown', e => { ov._down = e.target === ov; });
+    ov.addEventListener('click', e => { if (e.target === ov && ov._down) UI.tryClose(m); ov._down = false; });
+    // marca o formulário como alterado (campo de busca não conta)
+    const suja = e => { if (foot && actions.length && e.target.type !== 'search') m._alterado = true; };
+    setTimeout(() => { m.addEventListener('input', suja); m.addEventListener('change', suja); m.addEventListener('pointerdown', e => { if (e.target.tagName === 'CANVAS') suja(e); }); }, 0);
+    ov.addEventListener('keydown', e => UI.prendeFoco(e, m));
+    $('#modals').appendChild(ov); document.documentElement.classList.add('tem-modal');
     const first = $('input:not([type=checkbox]):not([type=radio]):not([readonly]),textarea', m);
-    if (first && !('ontouchend' in document)) setTimeout(() => first.focus(), 60);
+    if (first && !('ontouchend' in document)) setTimeout(() => first.focus(), 60); else m.focus({ preventScroll: true });
     onOpen?.(m);
     return m;
   },
+  prendeFoco(e, m) {
+    if (e.key !== 'Tab') return;
+    const fs = $$('a[href],button,input,select,textarea,[tabindex="0"]', m).filter(x => !x.disabled && x.offsetParent !== null);
+    if (!fs.length) return e.preventDefault();
+    const a = document.activeElement, i = fs.indexOf(a);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); fs[fs.length - 1].focus(); } else if (!e.shiftKey && (i === fs.length - 1 || !m.contains(a))) { e.preventDefault(); fs[0].focus(); }
+  },
   close(m) {
     const ov = m ? m.closest('.overlay') : $('#modals .overlay:last-child');
-    if (!ov) return; const md = ov.firstElementChild; ov.remove(); md._onClose?.();
+    if (!ov) return; const md = ov.firstElementChild; ov.remove();
+    if (!$('#modals .overlay')) document.documentElement.classList.remove('tem-modal');
+    if (md._volta?.isConnected) md._volta.focus({ preventScroll: true });
+    md._onClose?.();
   },
-  confirm(msg, { ok = 'Confirmar', danger = false, title = 'Confirmar' } = {}) {
+  // fechamento "sem querer" (toque fora ou Esc): pergunta antes se há algo digitado
+  async tryClose(m) {
+    m = m || $('#modals .overlay:last-child')?.firstElementChild; if (!m) return;
+    if (m._alterado && !(await UI.confirm('O que você preencheu nesta janela ainda não foi salvo.', { title: 'Sair sem salvar?', ok: 'Sair sem salvar', cancel: 'Continuar editando', danger: true }))) return;
+    UI.close(m);
+  },
+  confirm(msg, { ok = 'Confirmar', danger = false, title = 'Confirmar', cancel = 'Cancelar' } = {}) {
     return new Promise(res => {
       UI.modal({ title, size: 'sm', body: `<p style="margin:0">${msg}</p>`, onClose: () => res(false), actions: [
-        { label: 'Cancelar', cls: 'ghost' },
+        { label: cancel, cls: 'ghost' },
         { label: ok, cls: danger ? 'danger' : 'primary', onClick: m => { m._onClose = null; res(true); } },
       ] });
     });
   },
   sheet(title, html) { return UI.modal({ title, body: html, size: 'sm' }); },
+  // nomes falados pelo leitor de tela em botões que só têm ícone
+  ROTULOS: { x: 'Fechar', trash: 'Excluir', edit: 'Editar', plus: 'Adicionar', wa: 'Enviar WhatsApp', print: 'Imprimir', left: 'Anterior', right: 'Próximo', camera: 'Foto', search: 'Buscar', check: 'Concluir', phone: 'Ligar', download: 'Baixar arquivo', upload: 'Enviar arquivo', copy: 'Copiar', more: 'Mais opções', menu: 'Menu', refresh: 'Atualizar', settings: 'Configurações', calendar: 'Agendar', file: 'Abrir documento', star: 'Favorito', pen: 'Assinar', history: 'Histórico', up: 'Entrada', down: 'Saída', money: 'Receber' },
+  // completa a acessibilidade do que cada tela desenha: rótulos e itens clicáveis alcançáveis pelo teclado
+  acessibilidade(root = document) {
+    $$('button:not([aria-label]),a.btn:not([aria-label])', root).forEach(b => { if (b.textContent.trim() || b.title) return; const i = $('[data-i]', b)?.dataset.i; if (i) b.setAttribute('aria-label', UI.ROTULOS[i] || 'Abrir'); });
+    $$('div[onclick]:not([tabindex]),tr[onclick]:not([tabindex]),span[onclick]:not([tabindex])', root).forEach(d => { d.tabIndex = 0; if (d.tagName !== 'TR' && !$('button,a', d)) d.setAttribute('role', 'button'); });
+  },
 };
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('.viewer') && !$('.lock') && $('#modals .overlay')) { e.preventDefault(); e.stopImmediatePropagation(); UI.tryClose(); return; }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('div[onclick],tr[onclick],span[onclick]')) { e.preventDefault(); e.target.click(); }
+}, true);
+new MutationObserver(debounce(() => UI.acessibilidade(), 150)).observe(document.body, { childList: true, subtree: true });
 
 /* ================= Formulários ================= */
 const F = {
@@ -266,13 +299,15 @@ const F = {
 function patientSelect(name, selected = '', col = '') {
   const ps = DB.all('patients').filter(p => p.ativo !== false || p.id === selected).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   const opts = ps.map(p => `<option value="${p.id}" ${p.id === selected ? 'selected' : ''}>${esc(p.nome)}${p.celular ? ' · ' + esc(p.celular) : ''}</option>`).join('');
-  return `<div class="fld ${col}"><span>Paciente</span><div style="display:flex;gap:6px"><input type="search" placeholder="Buscar paciente..." data-skip style="flex:1" oninput="filterPatientSelect(this)"><button type="button" class="btn icon" title="Novo paciente" onclick="App.quickPatient(this)">${icon('plus')}</button></div><select name="${name}" style="margin-top:6px"><option value="">— selecione —</option>${opts}</select></div>`;
+  return `<div class="fld psel ${col}"><span>Paciente</span><div style="display:flex;gap:6px"><input type="search" placeholder="Digite nome ou celular" aria-label="Buscar paciente" autocomplete="off" data-skip style="flex:1" oninput="filterPatientSelect(this)" onkeydown="if(event.key==='Enter'){event.preventDefault();$('.psel-l button',this.closest('.fld'))?.click()}"><button type="button" class="btn icon" title="Cadastrar novo paciente" onclick="App.quickPatient(this)">${icon('plus')}</button></div><div class="psel-l hide"></div><select name="${name}" aria-label="Paciente escolhido" style="margin-top:6px"><option value="">Nenhum paciente escolhido</option>${opts}</select></div>`;
 }
+// mostra as opções enquanto digita; o paciente só muda quando a pessoa toca no nome
 function filterPatientSelect(inp) {
-  const sel = inp.closest('.fld').querySelector('select'); const q = norm(inp.value);
-  let first = null;
-  [...sel.options].forEach(o => { if (!o.value) return; const show = !q || norm(o.textContent).includes(q) || digits(o.textContent).includes(digits(inp.value) || '§'); o.hidden = !show; o.disabled = !show; if (show && !first) first = o; });
-  if (q && first && (sel.selectedOptions[0]?.disabled || !sel.value)) sel.value = first.value;
+  const f = inp.closest('.fld'), sel = $('select', f), l = $('.psel-l', f), q = norm(inp.value).trim(), d = digits(inp.value);
+  l.classList.toggle('hide', !q); if (!q) return;
+  const r = [...sel.options].filter(o => o.value && (q.split(/\s+/).every(w => norm(o.textContent).includes(w)) || (d.length > 2 && digits(o.textContent).includes(d)))).slice(0, 6);
+  l.innerHTML = r.length ? r.map(o => `<button type="button" data-v="${esc(o.value)}">${esc(o.textContent)}</button>`).join('') : '<div class="muted small">Nenhum paciente com esse nome. Toque em + para cadastrar.</div>';
+  $$('button', l).forEach(b => b.onclick = () => { sel.value = b.dataset.v; inp.value = ''; l.classList.add('hide'); sel.dispatchEvent(new Event('change', { bubbles: true })); });
 }
 function procCheckList(name, selected = []) {
   const groups = {};
