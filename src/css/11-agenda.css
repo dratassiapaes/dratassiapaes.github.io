@@ -139,6 +139,7 @@
 .agx-snack span{margin-right:8px;font-weight:550}
 .agx-snack button{border:0;background:none;color:#f4d19c;font-weight:700;min-height:44px;padding:0 12px;cursor:pointer;white-space:nowrap}
 @media (max-width:900px){ .agx-snack{bottom:calc(84px + env(safe-area-inset-bottom))} }
+body:has(#modals .overlay) .agx-snack{bottom:auto;top:calc(12px + env(safe-area-inset-top))} /* com janela aberta, não cobre os botões do rodapé */
 @media print{ .agx-snack{display:none!important} }
 
 @media (max-width:760px){

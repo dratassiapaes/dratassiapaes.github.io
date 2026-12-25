@@ -246,20 +246,22 @@ const Face = {
 
     /* ---- campos ---- */
     const poe = (k, v) => { const s = ponto(), o = s || E.pin; if (s && E.campo !== k + E.sel) { foto(); E.campo = k + E.sel; } o[k] = v; if (s) { if (k !== 'reg') E.pin[k] = v; mudou(); } };
+    // lote escolhido depois de marcar: vale também para os pontos deste produto que ficaram sem lote
+    const loteVazios = v => { const l = !ponto() && v ? E.pin.prod && fm.pontos.filter(z => z.prod === E.pin.prod && !z.lote) : 0; if (l && l.length) { foto(); l.forEach(z => { z.lote = v; }); mudou(); UI.toast(`Lote anotado em ${l.length} ponto${l.length > 1 ? 's' : ''}`); } };
     const escolhe = nome => { const x = prods.find(z => z.nome === nome); poe('prod', nome); const o = ponto() || E.pin; const un = !x ? '' : /toxina/i.test(x.categoria + x.nome) ? 'U' : /hialur|bioestim|enzima|skinbooster|preench/i.test(x.categoria + x.nome) ? 'ml' : /\bfios?\b/i.test(x.nome) ? 'fio' : ''; [o, E.pin].forEach(z => { z.prodId = x?.id || ''; if (un) z.un = un; z.lote = ''; }); const ls = lotesDe(x?.id); if (ls.length === 1) [o, E.pin].forEach(z => z.lote = ls[0].lote); };
     m.addEventListener('input', e => {
       const k = e.target.dataset?.k; if (!k) { if (e.target.closest('.ce-dir') && e.target.name) mudou(); return; }
       if (k === 'prod') { if (!ponto()) { E.pin.prod = e.target.value; E.pin.prodId = prods.find(z => z.nome === e.target.value)?.id || ''; } return; }
       poe(k, k === 'u' ? (e.target.value.trim() === '' ? '' : Math.max(0, num(e.target.value))) : e.target.value); marcas(); totais(); ferr();
     });
-    m.addEventListener('change', e => { if (e.target.dataset?.k === 'prod') { escolhe(e.target.value.trim()); tudo2(); } if (e.target.dataset?.k === 'lote') pin(); if (e.target.matches('[data-outro]') && e.target.value) { E.extra.push(e.target.value); baixa(); } });
+    m.addEventListener('change', e => { if (e.target.dataset?.k === 'prod') { escolhe(e.target.value.trim()); tudo2(); } if (e.target.dataset?.k === 'lote') { loteVazios(e.target.value.trim()); pin(); } if (e.target.matches('[data-outro]') && e.target.value) { E.extra.push(e.target.value); baixa(); } });
     m.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.k) { e.target.blur(); if (ponto()) { E.sel = ''; marcas(); pin(); } } });
     m.addEventListener('click', async e => {
       const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
       if (d.v) { E.v = d.v; E.sel = ''; E.vb = [...CE_CAIXA]; abas(); palco(); ferr(); pin(); return; }
       if (d.prod !== undefined) { escolhe(d.prod); return tudo2(); }
       if (d.un) { poe('un', d.un); return tudo2(); }
-      if (d.lote !== undefined) { poe('lote', d.lote); return tudo2(); }
+      if (d.lote !== undefined) { poe('lote', d.lote); loteVazios(d.lote); return tudo2(); }
       if (d.est !== undefined) return estornar(+d.est);
       const a = d.a; if (!a) return;
       if (a === 'desfazer' || a === 'refazer') { const [de, pa] = a === 'desfazer' ? [E.hist, E.fut] : [E.fut, E.hist]; if (!de.length) return; pa.push(JSON.stringify(fm.pontos)); fm.pontos = JSON.parse(de.pop()); E.campo = ''; if (!ponto()) E.sel = ''; mudou(); tudo2(); }

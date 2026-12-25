@@ -120,7 +120,7 @@ const CRM = {
     }
     if (k === 'faltou') ags().filter(a => a.status === 'Faltou' && a.data >= addDays(t, -14) && a.data <= t && !x.futuro[a.pacienteId] && (x.ultima[a.pacienteId] || '') < a.data).forEach(a => add(a.id, pac(a.pacienteId), { ordem: a.data, sub: `Faltou ${fmtDate(a.data).slice(0, 5)} às ${a.hora} · ${this.procs(a) || 'consulta'}`, vars: vA(a), procs: a.procedimentos }));
     if (k === 'retornos') {
-      const porP = {}; this.retornos().forEach(r => { if (amplo || (!r.agendado && r.dias <= 7)) (porP[r.p.id] = porP[r.p.id] || []).push(r); });
+      const porP = {}; (x.ret = x.ret || this.retornos()).forEach(r => { if (amplo || (!r.agendado && r.dias <= 7)) (porP[r.p.id] = porP[r.p.id] || []).push(r); });
       Object.values(porP).forEach(rs => { const r = rs[0]; add('', r.p, { ordem: r.prox, sub: `${r.proc.nome} · último ${fmtDate(r.ultima)}${rs.length > 1 ? ` · mais ${rs.length - 1} retorno${rs.length > 2 ? 's' : ''}` : ''}`, pill: r.agendado ? ['ok', 'Já agendado'] : r.dias < 0 ? ['err', `Venceu há ${-r.dias} d`] : r.dias === 0 ? ['warn', 'Vence hoje'] : ['warn', `Em ${r.dias} d`], vars: { procedimento: r.proc.nome, ultima: fmtDate(r.ultima) }, procs: [r.proc.id] }); });
     }
     if (k === 'aniversarios') {
@@ -130,7 +130,7 @@ const CRM = {
     }
     if (k === 'orcamento') DB.all('budgets').filter(b => b.status === 'Em aberto' && b.data <= addDays(t, -3) && b.data >= addDays(t, -120) && !(b.retornoEm > t)).forEach(b => add(b.id, pac(b.pacienteId), { orc: b.id, ordem: b.data, sub: `${this.lista((b.itens || []).map(i => i.nome).slice(0, 2)) || 'Orçamento'} · parado há ${diffDays(b.data, t)} dias`, pill: ['info', brl(Orc.total(b))], vars: { data: fmtDate(b.data).slice(0, 5), procedimento: this.lista((b.itens || []).map(i => i.nome).slice(0, 3)), total: brl(Orc.total(b)) } }));
     if (k === 'inativos') {
-      const lim = addDays(t, -(+S().inativoDias || 180)); const emRet = amplo ? {} : Object.fromEntries(this.retornos().map(r => [r.p.id, 1]));
+      const lim = addDays(t, -(+S().inativoDias || 180)); const emRet = amplo ? {} : Object.fromEntries((x.ret = x.ret || this.retornos()).map(r => [r.p.id, 1]));
       DB.all('patients').forEach(p => { const u = x.ultima[p.id]; if (u && u < lim && !x.futuro[p.id] && !emRet[p.id]) add('', p, { ordem: u, sub: `Última visita ${fmtDate(u)} (há ${Math.round(diffDays(u, t) / 30)} meses)` }); });
     }
     if (k === 'avaliacao' && S().linkAvaliacao) { const v = {}; ags().filter(a => a.status === 'Atendido' && a.data >= addDays(t, -20) && a.data <= addDays(t, -2)).forEach(a => { if (!v[a.pacienteId] || v[a.pacienteId].data < a.data) v[a.pacienteId] = a; }); Object.values(v).forEach(a => add('', pac(a.pacienteId), { ordem: a.data, sub: `Atendido em ${fmtDate(a.data).slice(0, 5)} · ${this.procs(a) || 'consulta'}` })); }
@@ -190,7 +190,7 @@ const CRM = {
   },
   aceita(it, v) { const col = it.lead ? 'leads' : 'patients', o = DB.get(col, it.p.id); if (!o) return; o.aceitaWhats = v; if (!it.lead) { o.waOk = v ? 'S' : 'N'; o.waOkEm = todayISO(); } DB.put(col, o); it.p = o; UI.toast(v ? 'Mensagens liberadas' : 'Não vamos mais sugerir WhatsApp para esta pessoa'); },
   /* fila com todo mundo do dia, uma mensagem por pessoa */
-  tudo() { const x = this.indice(), v = {}, out = []; CRM_FILAS.forEach(f => { if (f.k !== 'cuidar') this.separa(f.k, x).falar.forEach(it => { const k = (it.lead ? 'l' : 'p') + it.p.id; if (!v[k] && digits(it.p.celular)) { v[k] = 1; out.push(it); } }); }); return out; },
+  tudo(s) { const x = s ? null : this.indice(), v = {}, out = []; CRM_FILAS.forEach(f => { if (f.k !== 'cuidar') (s ? s[f.k] : this.separa(f.k, x)).falar.forEach(it => { const k = (it.lead ? 'l' : 'p') + it.p.id; if (!v[k] && digits(it.p.celular)) { v[k] = 1; out.push(it); } }); }); return out; },
 
   /* ---------- interessados ---------- */
   etapaSet(l, e) { if (l.etapa === e) return; l.etapa = e; l.historico = [...(l.historico || []), { etapa: e, em: todayISO() }]; if (e === 'fechou' || e === 'perdeu') { l.fechadoEm = todayISO(); l.proxData = ''; l.proxAcao = ''; } else l.fechadoEm = ''; if (e !== 'perdeu') l.motivoPerda = ''; },
@@ -290,7 +290,7 @@ const CrmUI = {
     const f = CRM.fila(k), amplo = !!(f.amplo && this.amplo[k]), r = amplo ? CRM.separa(k, x, true) : s[k];
     const pessoas = new Set(CRM_FILAS.flatMap(g => [...s[g.k].falar, ...s[g.k].ligar].map(i => i.p.id))).size;
     const feitosHoje = [...DB.all('patients'), ...DB.all('leads')].reduce((a, p) => a + (p.contatos || []).filter(c => (c.canal === 'whatsapp' || c.canal === 'telefone') && CRM.dia(c.em) === t).length, 0);
-    const tudo = CRM.tudo().length, dica = k === 'inativos' ? `Sem atendimento há mais de ${S().inativoDias || 180} dias e sem horário marcado.` : f.dica;
+    const tudo = CRM.tudo(s).length, /* reaproveita as filas já montadas acima */ dica = k === 'inativos' ? `Sem atendimento há mais de ${S().inativoDias || 180} dias e sem horário marcado.` : f.dica;
     const semLink = k === 'avaliacao' && !S().linkAvaliacao;
     return `${this.pendente()}
     <div class="crm-topo"><div class="grow"><b>${pessoas ? `${pessoas} pessoa${pessoas > 1 ? 's' : ''} para falar hoje` : 'Tudo em dia por aqui'}</b><span>${feitosHoje ? `${feitosHoje} contato${feitosHoje > 1 ? 's' : ''} já feito${feitosHoje > 1 ? 's' : ''} hoje` : 'O texto vai pronto; quem aperta enviar no WhatsApp é você.'}</span></div>
