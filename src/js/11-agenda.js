@@ -18,7 +18,7 @@ Pages.agenda = {
     if (!state.agView) state.agView = innerWidth < 760 ? 'dia' : 'semana';
     const d = state.agDate, v = state.agView, ds = Agenda.weekDays(d);
     let titulo;
-    if (v === 'dia' || v === 'recepcao') titulo = fmtDiaSemana(d);
+    if (v === 'dia' || v === 'recepcao') titulo = innerWidth < 560 ? `${DIAS_C[parseISO(d).getDay()]}, ${parseISO(d).getDate()} de ${MES_C[parseISO(d).getMonth()]}` : fmtDiaSemana(d);
     else if (v === 'semana') { const a = parseISO(ds[0]), b = parseISO(ds[ds.length - 1]); titulo = `${a.getDate()} ${MES_C[a.getMonth()]} – ${b.getDate()} ${MES_C[b.getMonth()]} ${b.getFullYear()}`; }
     else if (v === 'lista') titulo = `${fmtDate(d).slice(0, 5)} a ${fmtDate(addDays(d, 30)).slice(0, 5)}`;
     else titulo = `${MESES[parseISO(d).getMonth()]} ${d.slice(0, 4)}`;
@@ -44,7 +44,7 @@ Pages.agenda = {
     const chave = state.agView + (state.agView === 'dia' ? state.agDate : Agenda.weekDays(state.agDate)[0]);
     if (Agenda._chave === chave && !Agenda._ir) { w.scrollTop = Agenda._top || 0; w.scrollLeft = Agenda._left || 0; }
     else {
-      const alvo = $('.ag-now', w) || $('.ev[data-id]', w); // agora, ou o primeiro compromisso
+      const alvo = $('.ag-now', w) || $$('.ev[data-id]', w).sort((a, b) => a.offsetTop - b.offsetTop)[0]; // agora, ou o primeiro compromisso
       if (alvo) w.scrollTop = Math.max(0, alvo.offsetTop - 90);
       const col = $('.ag-col.today', w); if (col) w.scrollLeft = Math.max(0, col.offsetLeft - 70);
     }
@@ -236,7 +236,7 @@ const Agenda = {
     const d = state.agDate, fim = addDays(d, 30), f = state.agLista || 'todos';
     const base = DB.all('appointments').filter(a => a.data >= d && a.data <= fim).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
     const ags = base.filter(a => f === 'todos' ? true : f === 'confirmar' ? !a.bloqueio && a.status === 'Agendado' && !a.chegouEm : f === 'fora' ? ['Faltou', 'Cancelado'].includes(a.status) : a.bloqueio);
-    const filtros = `<div class="seg mb">${[['todos', 'Todos'], ['confirmar', 'A confirmar'], ['fora', 'Faltas e cancelados'], ['bloq', 'Bloqueios']].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" onclick="state.agLista='${k}';refresh()">${l}</button>`).join('')}</div>`;
+    const filtros = `<div class="seg agx-seg mb">${[['todos', 'Todos'], ['confirmar', 'A confirmar'], ['fora', 'Faltas'], ['bloq', 'Bloqueios']].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" onclick="state.agLista='${k}';refresh()">${l}</button>`).join('')}</div>`;
     if (!ags.length) return filtros + `<div class="card">${empty(f === 'todos' ? 'Nenhum agendamento nos próximos 30 dias a partir desta data.' : 'Nada por aqui neste período.', 'calendar')}</div>`;
     let cur = '', html = filtros + '<div class="card">';
     ags.forEach(a => { if (a.data !== cur) { cur = a.data; html += `<div class="ag-day-title">${fmtDiaSemana(a.data)}</div>`; } const p = pac(a.pacienteId); html += `<div class="ag-item agx-li ${this.cls(a)}" onclick="App.editAppt('${a.id}')"><span class="h">${a.diaInteiro ? 'Dia todo' : a.hora}</span><div class="grow"><div class="bold">${a.bloqueio ? icon('lock', 14) + ' ' : ''}${esc(a.bloqueio ? (a.obs || 'Bloqueado') : p?.nome || '—')}</div><div class="small">${a.bloqueio ? '' : esc(procNames(a.procedimentos) || 'Consulta') + ' · '}${a.diaInteiro ? '' : this.durTxt(this.dur(a))}</div></div>${a.bloqueio ? '' : `<div class="agx-lb">${this.pill(a)}${this.botoes(a)}</div>`}</div>`; });
@@ -411,7 +411,7 @@ App.editAppt = (id, pre = {}) => {
     ${et === 'Atendido' && temReg ? `<div class="alert ok">${icon('check')}<div>Atendimento concluído, com ${[feito.recs.length ? 'evolução' : '', feito.trs.length ? `cobrança de ${brl(sum(feito.trs, 'valor'))}` : ''].filter(Boolean).join(' e ')} já registrada. Mudar algo aqui não altera esses registros nem o estoque.</div></div>` : ''}
     <div class="form">
       ${patientSelect('pacienteId', a.pacienteId)}
-      ${F.input('Data', 'data', a.data, { type: 'date', col: 'c4' })}${F.input('Horário', 'hora', a.hora, { type: 'time', col: 'c4', attrs: 'step="300"' })}${F.input('Duração (min)', 'duracao', a.duracao, { type: 'number', col: 'c4', attrs: 'step="5" min="5" inputmode="numeric"' })}
+      ${F.input('Data', 'data', a.data, { type: 'date', col: 'c4' })}${F.input('Horário', 'hora', a.hora, { type: 'time', col: 'c4 agx-meio', attrs: 'step="300"' })}${F.input('Duração (min)', 'duracao', a.duracao, { type: 'number', col: 'c4 agx-meio', attrs: 'step="5" min="5" inputmode="numeric"' })}
       <div class="agx-hor"><div data-aviso></div><button type="button" class="btn sm" data-livres>${icon('agBusca', 17)} Ver horários livres</button><div data-lista data-skip></div></div>
       <div class="fld"><span>Procedimentos</span>${procCheckList('procedimentos', a.procedimentos)}</div>
       ${F.money('Valor previsto (R$)', 'valor', a.valor, { col: 'c4' })}${F.select('Status', 'status', STATUS_AG, a.status, { col: 'c4' })}
@@ -463,6 +463,7 @@ App.editAppt = (id, pre = {}) => {
     if (!tocou.val) fd('valor').value = sum(cks.map(x => +x.dataset.preco)); if (!tocou.dur) fd('duracao').value = sum(cks.map(x => +x.dataset.dur)) || S().agenda.duracao; aviso();
   }));
   aviso();
+  const marc = $('.checklist input:checked', m), cx = $('.checklist', m); if (marc) cx.scrollTop += marc.getBoundingClientRect().top - cx.getBoundingClientRect().top - 34; // abre a lista já no procedimento escolhido
   async function save(mm, quieto) {
     const f = F.read(mm);
     if (!f.pacienteId) { UI.toast('Selecione o paciente', 'err'); return false; }

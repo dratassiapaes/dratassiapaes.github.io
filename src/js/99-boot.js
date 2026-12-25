@@ -6,8 +6,9 @@ const Atualizador = {
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (this._quer) { this._quer = false; location.reload(); } });
     try {
       this.reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+      if (!this.reg) return;
       const avisa = async () => {
-        const w = this.reg.waiting; if (!w || !navigator.serviceWorker.controller) return;
+        const w = this.reg?.waiting; if (!w || !navigator.serviceWorker.controller) return;
         // se esta tela já é a versão nova, só troca o cache, sem incomodar
         const t = await fetch('./index.html', { cache: 'no-cache' }).then(r => r.ok ? r.text() : '').catch(() => ''); if (!t) return;
         if (t.includes(document.scripts[0].textContent)) return w.postMessage('atualizar');

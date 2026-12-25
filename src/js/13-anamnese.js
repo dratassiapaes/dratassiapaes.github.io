@@ -133,7 +133,7 @@ const Anam = {
   erros: 0, ate: 0,
   painelSair() {
     if ($('.an-sair', this.el)) return; const pin = !!S().pin; const d = document.createElement('div'); d.className = 'an-sair';
-    d.innerHTML = `<form class="card"><h3>${icon('lock')} Só para a equipe</h3>${pin ? `<label class="fld"><span>Senha do app</span><input type="password" name="pw" autocomplete="off"></label>` : '<p class="muted" style="margin:0 0 12px">Se você é paciente, toque em “Continuar respondendo”.</p>'}<div class="err-t small" data-msg></div><button class="btn primary an-gr" type="submit">Voltar para o app</button><button class="btn an-gr" type="button" data-a="ficar">${this.st.salvo ? 'Cancelar' : 'Continuar respondendo'}</button></form>`;
+    d.innerHTML = `<form class="card"><h3>${icon('lock')} Só para a equipe</h3>${pin ? `<label class="fld"><span>Senha do app</span><input type="password" name="pw" autocomplete="off" ${Lock.tipo?.() !== "t" ? 'inputmode="numeric"' : ""}></label>` : '<p class="muted" style="margin:0 0 12px">Se você é paciente, toque em “Continuar respondendo”.</p>'}<div class="err-t small" data-msg></div><button class="btn primary an-gr" type="submit">Voltar para o app</button><button class="btn an-gr" type="button" data-a="ficar">${this.st.salvo ? 'Cancelar' : 'Continuar respondendo'}</button></form>`;
     this.el.appendChild(d); $('input', d)?.focus();
   },
   async tentarSair() {
@@ -179,13 +179,6 @@ App.printAnamnese = (id, i = 0) => {
   const rows = Object.entries(ANAMNESE).map(([sec, qs]) => `<tr><th colspan="2">${sec}</th></tr>` + qs.filter(q => Anam.visivel(q, r, p)).map(([k, l]) => { const v = esc(Anam.resposta(k, r[k], a.meds)); return `<tr><td style="width:55%">${esc(l)}</td><td>${r[k]?.v === 'S' ? `<b>${v}</b>` : v}</td></tr>`; }).join('')).join('');
   const menor = pacMenor(p);
   printDoc('Ficha de Anamnese', `<p><b>Paciente:</b> ${esc(p.nome)} &nbsp; <b>Nascimento:</b> ${fmtDate(p.nascimento) || '—'} &nbsp; <b>CPF:</b> ${esc(p.cpf || '—')}${menor && p.responsavel ? `<br><b>Responsável:</b> ${esc(p.responsavel)}${p.responsavelCpf ? ' — CPF ' + esc(p.responsavelCpf) : ''}` : ''}<br><b>Data:</b> ${fmtDate(a.data || todayISO())}</p><table>${rows}</table>${a.obs ? `<p><b>Observações:</b> ${esc(a.obs)}</p>` : ''}<p style="font-size:10pt">Declaro que as informações acima são verdadeiras.${a.assinadoEm ? ` Assinado em ${new Date(a.assinadoEm).toLocaleString('pt-BR')}.` : ''}</p>`, { sigPaciente: a.assinatura, pacienteNome: menor && p.responsavel ? p.responsavel : p.nome });
-};
-App.printFicha = id => {
-  const p = pac(id); const e = p.endereco || {};
-  const recs = DB.all('records').filter(r => r.pacienteId === id).sort((a, b) => a.data.localeCompare(b.data));
-  printDoc('Ficha Clínica do Paciente', `<table><tr><th>Nome</th><td colspan="3">${esc(p.nome)}</td></tr><tr><th>Nascimento</th><td>${fmtDate(p.nascimento)} (${idade(p.nascimento) || '—'} anos)</td><th>CPF</th><td>${esc(p.cpf || '—')}</td></tr><tr><th>Celular</th><td>${esc(p.celular || '—')}</td><th>E-mail</th><td>${esc(p.email || '—')}</td></tr><tr><th>Endereço</th><td colspan="3">${esc([e.rua, e.numero, e.bairro, e.cidade, e.uf, e.cep].filter(Boolean).join(', ') || '—')}</td></tr></table>
-  <h3 style="margin-top:20px">Odontograma</h3>${Odo.svg(p, false)}${Odo.listaHTML(p)}
-  <h3 style="margin-top:20px">Evolução clínica</h3>${recs.length ? `<table><tr><th style="width:90px">Data</th><th>Procedimento / descrição</th></tr>${recs.map(r => `<tr><td>${fmtDate(r.data)}</td><td><b>${esc(procNames(r.procedimentos || [r.procedimentoId]) || r.titulo || '')}</b>${r.regiao ? ' — ' + esc(r.regiao) : ''}<br>${esc(r.descricao)}${(r.produtos || []).length ? `<br><i>Produtos: ${r.produtos.map(x => `${esc(x.nome)} (lote ${esc(x.lote || '—')}, qtd ${numBR(x.qtd)})`).join('; ')}</i>` : ''}</td></tr>`).join('')}</table>` : '<p>Sem registros.</p>'}`, { pacienteNome: null });
 };
 DEMO_EXTRA.push((ps, t) => {
   const [a, , c] = ps; if (!c) return; const N = {}; Object.values(ANAMNESE).flat().forEach(([k, , tp]) => { if (tp === 'yn') N[k] = { v: 'N', d: '' }; });

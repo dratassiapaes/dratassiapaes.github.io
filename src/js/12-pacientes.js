@@ -6,7 +6,7 @@ ICONS.pacRemedio = '<rect x="2.5" y="8" width="19" height="8" rx="4" transform="
 ICONS.pacTablet = '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M11 18.5h2"/>';
 
 /* Campos que ligam registros ao paciente ficam em pacienteId; o financeiro e a rastreabilidade de estoque nunca são apagados. */
-const PAC_APAGA = { appointments: ['agendamento', 'agendamentos'], records: ['evolução', 'evoluções'], documents: ['documento', 'documentos'], facemaps: ['mapa facial', 'mapas faciais'], budgets: ['orçamento', 'orçamentos'], plans: ['plano de tratamento', 'planos de tratamento'], perio: ['periograma', 'periogramas'], packages: ['pacote de sessões', 'pacotes de sessões'], labs: ['pedido de laboratório', 'pedidos de laboratório'], waitlist: ['lugar na lista de espera', 'lugares na lista de espera'], surveys: ['pesquisa de satisfação', 'pesquisas de satisfação'] };
+const PAC_APAGA = { appointments: ['agendamento', 'agendamentos'], records: ['evolução', 'evoluções'], documents: ['documento', 'documentos'], facemaps: ['mapa facial', 'mapas faciais'], budgets: ['orçamento', 'orçamentos'], plans: ['plano de tratamento', 'planos de tratamento'], perio: ['periograma', 'periogramas'], packages: ['pacote de sessões', 'pacotes de sessões'], labs: ['pedido de laboratório', 'pedidos de laboratório'], waitlist: ['lugar na lista de espera', 'lugares na lista de espera'], tasks: ['tarefa', 'tarefas'], surveys: ['pesquisa de satisfação', 'pesquisas de satisfação'] };
 const PAC_SEXO = { F: 'Feminino', M: 'Masculino', O: 'Outro' };
 const pacPl = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
 const pacHa = d => { const n = diffDays(d, todayISO()); if (n < 0) { const m = -n; return m === 1 ? 'amanhã' : m < 60 ? `em ${m} dias` : `em ${Math.round(m / 30.4)} meses`; } return n === 0 ? 'hoje' : n === 1 ? 'ontem' : n < 60 ? `há ${n} dias` : n < 730 ? `há ${Math.round(n / 30.4)} meses` : `há ${Math.floor(n / 365)} anos`; };
@@ -183,6 +183,7 @@ Pacs.unir = async (ficaId, saiId, escolhas = {}) => {
     DB.put(c, n);
   }));
   for (const f of await DB.photosOf(saiId)) DB.put('photos', { ...f, pacienteId: ficaId });
+  DB.all('patients').filter(x => x.indicadoPorId === saiId).forEach(x => DB.put('patients', { ...x, indicadoPorId: x.id === ficaId ? '' : ficaId, indicadoPor: x.id === ficaId ? '' : a.nome }));
   DB.del('patients', saiId);
 };
 App.archivePatient = id => { const p = pac(id); p.ativo = p.ativo === false; DB.put('patients', p); UI.toast(p.ativo ? 'Paciente ativo de novo' : 'Paciente arquivado. O histórico continua guardado.'); refresh(); };
@@ -198,7 +199,8 @@ App.deletePatient = async id => {
     <label class="fld"><span>Para excluir mesmo assim, escreva EXCLUIR</span><input data-ok autocomplete="off" autocapitalize="characters"></label>`,
     actions: [{ label: 'Excluir', cls: 'danger', onClick: m => {
       if (norm($('[data-ok]', m).value).trim() !== 'excluir') { UI.toast('Escreva EXCLUIR para confirmar', 'err'); return false; }
-      Object.keys(PAC_APAGA).forEach(c => DB.all(c).filter(x => x.pacienteId === id).forEach(x => DB.del(c, x.id))); fotos.forEach(f => DB.del('photos', f.id)); DB.del('patients', id);
+      Object.keys(PAC_APAGA).forEach(c => DB.all(c).filter(x => x.pacienteId === id).forEach(x => DB.del(c, x.id))); fotos.forEach(f => DB.del('photos', f.id));
+      DB.all('leads').filter(x => x.pacienteId === id).forEach(x => DB.put('leads', { ...x, pacienteId: '' })); DB.all('patients').filter(x => x.indicadoPorId === id).forEach(x => DB.put('patients', { ...x, indicadoPorId: '' })); DB.del('patients', id);
       UI.toast('Paciente excluído'); location.hash = '#/pacientes';
     } }, ...(p.ativo === false ? [] : [{ label: 'Arquivar', cls: 'primary', icon: 'pacArquivar', onClick: () => App.archivePatient(id) }])] });
 };
@@ -232,7 +234,7 @@ App.editPatient = id => {
       ${sec('Endereço', e.rua || e.cep, `${F.input('CEP', 'endereco.cep', e.cep, { col: 'c3', attrs: 'inputmode="numeric" oninput="this.value=maskCEP(this.value)" onblur="App.buscaCEP(this)"' })}${F.input('Rua / avenida', 'endereco.rua', e.rua, { col: 'c6' })}${F.input('Número', 'endereco.numero', e.numero, { col: 'c3' })}${F.input('Complemento', 'endereco.complemento', e.complemento, { col: 'c3' })}${F.input('Bairro', 'endereco.bairro', e.bairro, { col: 'c3' })}${F.input('Cidade', 'endereco.cidade', e.cidade, { col: 'c4' })}${F.input('UF', 'endereco.uf', e.uf, { col: 'c2' })}`)}
       ${sec('Preferências', pf.periodo?.length || pf.nota, `<div class="fld"><span>Melhores horários</span>${F.chips('prefs.periodo', ['Manhã', 'Tarde', 'Fim do dia', 'Sábado'], pf.periodo || [])}</div>${F.select('Prefere contato por', 'prefs.canal', ['WhatsApp', 'Ligação', 'E-mail'], pf.canal, { col: 'c4', empty: '—' })}${F.input('Para deixar o atendimento mais confortável', 'prefs.nota', pf.nota, { col: 'c8', ph: 'Ex.: medo de agulha, gosta de música baixa' })}`)}
       ${sec('Convênio', p.convenio, `${F.input('Convênio / plano', 'convenio', p.convenio, { col: 'c6' })}${F.input('Nº da carteirinha', 'carteirinha', p.carteirinha, { col: 'c6' })}`)}
-      ${sec('Outras informações', p.obs, `${F.input('RG', 'rg', p.rg, { col: 'c4' })}${F.input('Profissão', 'profissao', p.profissao, { col: 'c4' })}${F.select('Estado civil', 'estadoCivil', ['Solteiro(a)', 'Casado(a)', 'União estável', 'Divorciado(a)', 'Viúvo(a)'], p.estadoCivil, { col: 'c4', empty: '—' })}${F.select('Como conheceu a clínica', 'origem', S().origens, p.origem, { col: 'c6', empty: '—' })}${F.input('Indicado por', 'indicadoPor', p.indicadoPor, { col: 'c6' })}${F.textarea('Observações', 'obs', p.obs, { rows: 2 })}`)}`,
+      ${sec('Outras informações', p.obs, `${F.input('RG', 'rg', p.rg, { col: 'c4' })}${F.input('Profissão', 'profissao', p.profissao, { col: 'c4' })}${F.select('Estado civil', 'estadoCivil', ['Solteiro(a)', 'Casado(a)', 'União estável', 'Divorciado(a)', 'Viúvo(a)'], p.estadoCivil, { col: 'c4', empty: '—' })}${F.select('Como conheceu a clínica', 'origem', S().origens, p.origem, { col: 'c6', empty: '—' })}${F.input('Indicado por', 'indicadoPor', p.indicadoPorId && pac(p.indicadoPorId) ? pac(p.indicadoPorId).nome : p.indicadoPor, { col: 'c6', ph: 'Paciente ou outra pessoa', attrs: 'list="pacIndica" autocomplete="off"' })}<datalist id="pacIndica"></datalist><div class="small" data-indica></div>${F.textarea('Observações', 'obs', p.obs, { rows: 2 })}`)}`,
     onOpen: m => {
       const resp = $('[data-resp]', m), nas = $('[name=nascimento]', m); const menor = () => resp.classList.toggle('hide', !(pacMenor({ nascimento: nas.value }) || p.responsavel)); nas.addEventListener('change', menor); menor();
       const dup = debounce(() => {
@@ -240,6 +242,13 @@ App.editPatient = id => {
         cx.innerHTML = l.length ? `<div class="alert ${l[0].forte ? 'warn' : 'info'}">${icon('alert')}<div>${l[0].forte ? 'Parece que este paciente já tem cadastro:' : 'Há cadastro com dado igual:'}${l.map(x => `<div class="pac-dup"><b>${esc(x.p.nome)}</b> (${x.motivos.join(', ')}) <button type="button" class="btn sm" data-ab="${x.p.id}">Abrir ficha</button></div>`).join('')}</div></div>` : '';
         $$('[data-ab]', cx).forEach(b => b.onclick = async () => { if (await UI.confirm('Abrir a outra ficha? O que você digitou aqui não será salvo.', { ok: 'Abrir ficha' })) { UI.close(m); location.hash = '#/paciente/' + b.dataset.ab; } });
       }, 350);
+      // Indicação: ao digitar o nome de um paciente do cadastro, guarda também o vínculo com ele.
+      const ind = $('[name=indicadoPor]', m), dl = $('#pacIndica', m), av = $('[data-indica]', m); m._ind = p.indicadoPorId || '';
+      const liga = digitou => {
+        const q = ind.value.trim(); if (digitou) { m._ind = ''; const ig = DB.all('patients').filter(x => x.id !== id && norm(x.nome).trim() === norm(q)); if (q && ig.length === 1) m._ind = ig[0].id; dl.innerHTML = q.length > 1 ? Pacs.busca(DB.all('patients'), q).filter(x => x.id !== id).slice(0, 8).map(x => `<option value="${esc(x.nome)}"></option>`).join('') : ''; if (ig.length > 1) { av.innerHTML = 'Há mais de um paciente com esse nome: ' + ig.map(x => `<button type="button" class="btn sm pac-alvo" data-i="${x.id}">${esc(x.celular || fmtDate(x.nascimento) || x.nome)}</button>`).join(' '); $$('[data-i]', av).forEach(b => b.onclick = () => { m._ind = b.dataset.i; liga(); }); return; } }
+        av.innerHTML = m._ind && pac(m._ind) ? `<span class="ok-t">${icon('check', 15)} Paciente do cadastro</span>` : '';
+      };
+      ind.addEventListener('input', () => liga(true)); liga(!!p.indicadoPor && !p.indicadoPorId);
       ['nome', 'cpf', 'celular'].forEach(n => $(`[name=${n}]`, m).addEventListener('input', dup));
     },
     actions: [{ label: 'Salvar', cls: 'primary', onClick: async m => {
@@ -250,7 +259,7 @@ App.editPatient = id => {
       // Data de cada autorização: registrada quando a resposta muda; retirar também fica datado.
       [['waOk', 'waOkEm'], ['lgpd', 'lgpdEm'], ['usoImagem', 'usoImagemEm']].forEach(([k, em]) => { if ((f[k] || '') !== (p[k] || '')) f[em] = todayISO(); });
       const atual = id ? pac(id) : p; // parte do registro atual para não desfazer o que chegou da nuvem enquanto o formulário estava aberto
-      const saved = DB.put('patients', { ...atual, ...f, endereco: { ...(atual.endereco || {}), ...f.endereco }, tags: f.tags || [], prefs: { ...f.prefs, periodo: f.prefs?.periodo || [] } });
+      const saved = DB.put('patients', { ...atual, ...f, indicadoPorId: f.indicadoPor ? m._ind || '' : '', endereco: { ...(atual.endereco || {}), ...f.endereco }, tags: f.tags || [], prefs: { ...f.prefs, periodo: f.prefs?.periodo || [] } });
       UI.toast(id ? 'Paciente atualizado' : 'Paciente cadastrado'); if (pacMenor(saved) && !saved.responsavel) setTimeout(() => UI.toast('Menor de idade: falta informar o responsável', 'err'), 900);
       if (!id) location.hash = `#/paciente/${saved.id}`; else refresh();
     } }],

@@ -39,6 +39,10 @@ let aberta; (async () => { for (const vp of vps.split(',')) {
   await page.evaluate(([p, i]) => Face.duplicar(p, i), [pid, fm.id]); ok(await page.evaluate(() => [...document.querySelectorAll('.ce-abas b')].reduce((s, b) => s + +b.textContent, 0)) === 5, 'duplicou os pontos'); await bt('Salvar mapa').click(); await page.waitForTimeout(150); const dup = (await mapas()).find(f => f.origem === fm.id); ok(dup && !dup.lote && !dup.baixas, 'cópia sem lote e sem baixa');
   await page.evaluate(p => Face.comparar(p), pid); await foto('mapa-comparar'); await semVazar('comparar mapas'); await ult('[data-x]').click();
 
+  // foto do paciente como base do mapa
+  await page.evaluate(p => Face.edit(p), pid); await ult('[data-a=foto]').click(); await ult('.ph').first().click(); await page.waitForFunction(() => document.querySelector('.ce-palco image')?.getAttribute('href')); await ult('[data-k=u]').fill('0,3'); await toca(150, 270); await foto('mapa-foto'); await bt('Salvar mapa').click(); await page.waitForTimeout(200);
+  const mf = (await mapas()).find(f => (f.fotos || []).length); ok(mf && mf.pontos[0].v === 'p:' + mf.fotos[0] && mf.pontos[0].u === 0.3, 'ponto sobre a foto do paciente'); await page.evaluate(i => Face.print(i), mf.id); await page.waitForTimeout(300); ok(await page.evaluate(() => !!document.querySelector('#print-area image')?.getAttribute('href')), 'impressão leva a foto');
+
   /* ---- fotos ---- */
   await t.ir(`paciente/${pid}/fotos`); await page.waitForTimeout(400); const fotos = () => page.evaluate(p => DB.photosOf(p), pid), f0 = (await fotos()).length; ok(f0 >= 4, 'fotos de exemplo');
   await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 1280; c.height = 960; const x = c.getContext('2d'); setInterval(() => { x.fillStyle = '#b98'; x.fillRect(0, 0, 1280, 960); x.fillStyle = '#fed'; x.beginPath(); x.ellipse(640, 470, 210, 290, 0, 0, 7); x.fill(); }, 60); Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => c.captureStream(15) } }); });

@@ -27,7 +27,7 @@
 @media (max-width:1100px){ .agx-dia{grid-template-columns:1fr} .agx-lado{display:none} }
 
 .agx-wrap{overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overscroll-behavior:contain;-webkit-overflow-scrolling:touch;position:relative}
-.agx-in{min-width:calc(54px + var(--agn) * 108px)}
+.agx-in{min-width:calc(54px + var(--agn) * 100px)}
 .agx-heads{display:flex;position:sticky;top:0;z-index:6;background:var(--surface);border-bottom:1px solid var(--line)}
 .agx-canto{width:54px;flex-shrink:0;position:sticky;left:0;background:var(--surface);z-index:1}
 .agx-heads .ag-head{flex:1;min-width:0;height:44px;flex-direction:row;gap:6px;border:0;position:static;cursor:pointer}
@@ -124,7 +124,7 @@
 
 .agx-fim-h{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:14px}
 .agx-fim-h .grow{flex:1 1 200px}
-.agx-hf{display:flex;gap:8px} .agx-hf .fld{width:122px}
+.agx-hf{display:flex;gap:8px} .agx-hf .fld{width:138px}
 .agx-bloco{border:1px solid var(--line);border-radius:14px;padding:10px 14px 14px;margin-bottom:12px}
 .agx-bloco > .form{margin-top:6px}
 .agx-bloco .chk{min-height:44px}
@@ -151,6 +151,8 @@
   .agx-lb{flex-direction:column;align-items:flex-end}
   .agx-li{align-items:flex-start}
 }
+
+@media (max-width:640px){ .form .agx-meio{grid-column:span 6} .agx-hf{width:100%} .agx-hf .fld{flex:1;width:auto} }
 
 /* ===== Tarefas ===== */
 .tar-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}

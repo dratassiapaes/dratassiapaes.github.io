@@ -164,7 +164,7 @@ const Odo = {
       y += this.ALT;
     });
     const g = `${meio ? `<path class="od-eixo" d="M4,${meio}H${W - 4}"/>` : ''}${o.quad ? '' : `<path class="od-eixo" d="M${W / 2},4V${y}"/>`}`;
-    return `<svg class="od-svg${interactive ? '' : ' od-print'}" viewBox="0 0 ${W} ${y + 4}" xmlns="http://www.w3.org/2000/svg" ${interactive ? `style="min-width:${o.quad ? cols * 46 : cols * 50}px"` : ''}>${g}${s}</svg>`;
+    return `<svg class="od-svg${interactive ? '' : ' od-print'}" viewBox="0 0 ${W} ${y + 4}" xmlns="http://www.w3.org/2000/svg" ${interactive ? `style="--od-c:${cols}"` : ''}>${g}${s}</svg>`;
   },
   mini(k, modo) {
     if (this.FACE_TOOLS[k]) return `<svg class="od-svg od-mini" viewBox="-3 -3 48 48">${this.faces(16, { faces: { O: k } })}</svg>`;
@@ -215,7 +215,7 @@ const Odo = {
     return r;
   },
   limpar(n) { this.muda(state.curPid, [].concat(n), e => { e.faces = {}; e.marks = {}; }, 'apagar marcações'); },
-  naLupa(f) { const ns = this.selecao(); if (!ns.length) return; if (state.odoTool === 'limpar') this.muda(state.curPid, ns, (e, n) => { delete e.faces[f === 'C' ? this.faceNames(n).center : f]; }, 'apagar face'); else if (!this.ehFace()) return UI.toast(`${this.nomeTool()} vale para o dente inteiro. Use o botão ao lado.`); else this.aplica(ns, [f === 'C' ? 'O' : f]); this.redraw(pac(state.curPid)); },
+  naLupa(f) { const ns = this.selecao(); if (!ns.length) return; if (state.odoTool === 'limpar') this.muda(state.curPid, ns, (e, n) => { delete e.faces[f === 'C' ? this.faceNames(n).center : f]; }, 'apagar face'); else if (!this.ehFace()) return UI.toast(`${this.nomeTool()} vale para o dente inteiro. Use o botão ao lado.`); else this.aplica(ns, [f === 'C' ? 'O' : f]); this.redraw(pac(state.curPid)); if (!state.odoMulti) this.mostraLupa(ns[0]); },
   aplicarSel() { if (state.odoTool === 'limpar') this.limpar(this.selecao()); else this.aplica(this.selecao()); this.redraw(pac(state.curPid)); },
   tira(tipo, k) { const ns = this.selecao(); this.muda(state.curPid, ns, e => { delete e[tipo][k]; }, 'retirar marcação'); this.redraw(pac(state.curPid)); },
   anda(d) { const l = this.fileiras(this.dentDe(pac(state.curPid))).flatMap(r => r.t), i = l.indexOf(state.odoFoco); state.odoFoco = l[(i + d + l.length) % l.length]; if (state.odoQuad) { const q = Math.floor(state.odoFoco / 10); state.odoQuad = q > 4 ? q - 4 : q; } this.redraw(pac(state.curPid)); const c = $(`#odoBox .od-cel[data-n="${state.odoFoco}"]`), b = $('#odoBox'); if (c) { const r = c.getBoundingClientRect(), k = b.getBoundingClientRect(); b.scrollLeft += r.left - k.left - k.width / 2 + r.width / 2; } this.mostraLupa(state.odoFoco); },
@@ -325,12 +325,12 @@ PT.odontograma = p => {
   return `<div class="card od-card">
     <div class="od-bar od-bver"><div class="seg od-seg">${[['perm', 'Permanentes'], ['mista', 'Mista'], ['dec', 'Decíduos']].map(([k, l]) => `<button class="${dent === k ? 'on' : ''}" onclick="Odo.setDent('${k}')">${l}</button>`).join('')}</div>
       <div class="seg od-seg">${[[0, 'Arcadas'], [1, 'Q1'], [2, 'Q2'], [3, 'Q3'], [4, 'Q4']].map(([k, l]) => `<button class="${q === k ? 'on' : ''}" onclick="Odo.setQuad(${k})" ${k ? `title="Quadrante ${k}"` : ''}>${l}</button>`).join('')}</div><div class="grow"></div>
-      <button class="btn" onclick="Odo.gerarOrcamento('${p.id}')">${icon('file', 18)} Orçamento</button><button class="btn primary" onclick="Plano.doOdonto('${p.id}')">${icon('clipboard', 18)} Levar ao plano</button></div>
+      <button class="btn primary" onclick="Plano.doOdonto('${p.id}')">${icon('clipboard', 18)} Levar ao plano</button></div>
     <div id="odoTools">${Odo.toolsHTML(p)}</div>
     <div id="odoBox" class="od-scroll" onpointerdown="Odo._ptr=event.pointerType" onclick="Odo.toque(event)">${Odo.svg(p, true, { quad: q })}</div>
     <div id="odoLupa">${Odo.lupaHTML(p)}</div>
     ${Odo.legendaHTML()}
-    <div class="od-bar od-bhist"><b class="grow">Situação por dente</b><button class="btn" onclick="Odo.comparar('${p.id}')">${icon('odCompare', 18)} Comparar datas</button><button class="btn" onclick="Odo.imprimir('${p.id}')">${icon('print', 18)} Imprimir</button></div>
+    <div class="od-bar od-bhist"><b class="grow">Situação por dente</b><button class="btn" onclick="Odo.gerarOrcamento('${p.id}')">${icon('file', 18)} Orçamento</button><button class="btn" onclick="Odo.comparar('${p.id}')">${icon('odCompare', 18)} Comparar datas</button><button class="btn" onclick="Odo.imprimir('${p.id}')">${icon('print', 18)} Imprimir</button></div>
     <div id="odoList" onclick="const r=event.target.closest('tr[data-n]');r&&Odo.info(+r.dataset.n)">${Odo.listaHTML(p)}</div>
     <div class="form mt"><div class="fld"><span>Observações gerais do odontograma</span><textarea rows="2" onchange="const p=pac('${p.id}');p.odoObs=this.value;DB.put('patients',p);UI.toast('Salvo')">${esc(p.odoObs || '')}</textarea></div></div>
   </div>`;

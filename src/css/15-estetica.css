@@ -22,7 +22,7 @@
 .ce-palco .pt{cursor:grab}
 .ce-lado{position:absolute;top:10px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--surface);border:1px solid var(--line);color:var(--ce-txt);font-weight:700;font-size:13px;pointer-events:none}
 .ce-lado.e{left:10px}.ce-lado.d{right:10px}
-.ce-tirar{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);min-height:44px}
+.ce-palco .btn.ce-tirar{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);min-height:44px}
 .ce-ferr{display:flex;gap:6px;align-items:center}.ce-ferr .grow{flex:1}.ce-ferr .btn{min-height:44px;min-width:44px}
 .ce-ferr .btn b{font-size:20px;line-height:1}.ce-z{min-width:58px;padding:8px 4px;font-variant-numeric:tabular-nums}
 .ce-cx{padding:14px;box-shadow:none;flex-shrink:0}
