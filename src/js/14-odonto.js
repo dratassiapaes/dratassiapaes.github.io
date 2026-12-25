@@ -177,7 +177,7 @@ const Odo = {
   },
   legendaHTML() {
     const L = (t, c) => `<span><i style="background:${c}"></i>${t}</span>`;
-    return `<div class="od-leg">${L('<b>Vermelho</b>: a realizar', ODO_RED)}${L('<b>Azul</b>: realizado ou já existente', ODO_BLUE)}${L('Fratura', '#e08a1e')}${L('Lesão cervical / incluso', '#9b6bc4')}${L('Raiz residual / lesão periapical', '#a8571f')}${L('Ausente', '#8c7d77')}${L('Tem anotação', '#c7801f')}</div>`;
+    return `<div class="od-leg">${L('Vermelho: a realizar', ODO_RED)}${L('Azul: realizado ou já existente', ODO_BLUE)}${L('Fratura', '#e08a1e')}${L('Lesão cervical / incluso', '#9b6bc4')}${L('Raiz residual / lesão periapical', '#a8571f')}${L('Ausente', '#8c7d77')}${L('Tem anotação', '#c7801f')}</div>`;
   },
 
   /* ---- interação ---- */
@@ -241,8 +241,8 @@ const Odo = {
   },
   toolsHTML(p) {
     const m = this.modo(), t = state.odoTool, tem = this._undo.some(u => u.pid === p.id);
-    return `<div class="od-bar"><div class="seg od-seg od-modo">${Object.entries(this.MODOS).map(([k, [l]]) => `<button class="${m === k ? 'on' : ''}" onclick="Odo.setModo('${k}')"><i class="od-bol ${k}"></i>${l}</button>`).join('')}</div><div class="grow"></div>
-      <button class="btn ${state.odoMulti ? 'od-on' : ''}" onclick="Odo.multi()">${icon('odMulti', 18)} Vários dentes</button><button class="btn ${t === 'limpar' ? 'od-on' : ''}" onclick="Odo.setTool('limpar')">${icon('odErase', 18)} Apagar</button><button class="btn" ${tem ? '' : 'disabled'} onclick="Odo.desfazer('${p.id}')">${icon('odUndo', 18)} Desfazer</button></div>
+    return `<div class="od-bar od-bmodo"><div class="seg od-seg od-modo">${Object.entries(this.MODOS).map(([k, [l]]) => `<button class="${m === k ? 'on' : ''}" onclick="Odo.setModo('${k}')"><i class="od-bol ${k}"></i>${l}</button>`).join('')}</div><div class="grow"></div>
+      <div class="btns od-edit"><button class="btn ${state.odoMulti ? 'od-on' : ''}" onclick="Odo.multi()">${icon('odMulti', 18)} Vários dentes</button><button class="btn ${t === 'limpar' ? 'od-on' : ''}" onclick="Odo.setTool('limpar')">${icon('odErase', 18)} Apagar</button><button class="btn" ${tem ? '' : 'disabled'} onclick="Odo.desfazer('${p.id}')">${icon('odUndo', 18)} Desfazer</button></div></div>
       <div class="od-tools">${this.MODOS[m][1].map(k => `<button class="${t === k ? 'on' : ''}" data-t="${k}" onclick="Odo.setTool('${k}')">${this.mini(k, m)}<span>${k === 'extraido' ? 'Extraído' : k === 'extrair' ? 'Extração' : this.nomeTool(k).replace(' a fazer', '')}</span></button>`).join('')}</div>`;
   },
   setDent(d) { const p = pac(state.curPid); p.odoDent = d; DB.put('patients', p); state.odoFoco = null; state.odoSel = []; refresh(); },
@@ -323,14 +323,14 @@ PT.odontograma = p => {
   if (state.odoTool !== 'limpar' && !Odo.MODOS[Odo.modo()][1].includes(state.odoTool)) state.odoTool = Odo.MODOS[Odo.modo()][1][0];
   const dent = Odo.dentDe(p), q = state.odoQuad || 0;
   return `<div class="card od-card">
-    <div class="od-bar"><div class="seg od-seg">${[['perm', 'Permanentes'], ['mista', 'Mista'], ['dec', 'Decíduos']].map(([k, l]) => `<button class="${dent === k ? 'on' : ''}" onclick="Odo.setDent('${k}')">${l}</button>`).join('')}</div>
+    <div class="od-bar od-bver"><div class="seg od-seg">${[['perm', 'Permanentes'], ['mista', 'Mista'], ['dec', 'Decíduos']].map(([k, l]) => `<button class="${dent === k ? 'on' : ''}" onclick="Odo.setDent('${k}')">${l}</button>`).join('')}</div>
       <div class="seg od-seg">${[[0, 'Arcadas'], [1, 'Q1'], [2, 'Q2'], [3, 'Q3'], [4, 'Q4']].map(([k, l]) => `<button class="${q === k ? 'on' : ''}" onclick="Odo.setQuad(${k})" ${k ? `title="Quadrante ${k}"` : ''}>${l}</button>`).join('')}</div><div class="grow"></div>
-      <button class="btn icon" onclick="Odo.comparar('${p.id}')" title="Comparar por data" aria-label="Comparar por data">${icon('odCompare')}</button><button class="btn icon" onclick="Odo.imprimir('${p.id}')" title="Imprimir" aria-label="Imprimir odontograma">${icon('print')}</button>
       <button class="btn" onclick="Odo.gerarOrcamento('${p.id}')">${icon('file', 18)} Orçamento</button><button class="btn primary" onclick="Plano.doOdonto('${p.id}')">${icon('clipboard', 18)} Levar ao plano</button></div>
     <div id="odoTools">${Odo.toolsHTML(p)}</div>
     <div id="odoBox" class="od-scroll" onpointerdown="Odo._ptr=event.pointerType" onclick="Odo.toque(event)">${Odo.svg(p, true, { quad: q })}</div>
     <div id="odoLupa">${Odo.lupaHTML(p)}</div>
     ${Odo.legendaHTML()}
+    <div class="od-bar od-bhist"><b class="grow">Situação por dente</b><button class="btn" onclick="Odo.comparar('${p.id}')">${icon('odCompare', 18)} Comparar datas</button><button class="btn" onclick="Odo.imprimir('${p.id}')">${icon('print', 18)} Imprimir</button></div>
     <div id="odoList" onclick="const r=event.target.closest('tr[data-n]');r&&Odo.info(+r.dataset.n)">${Odo.listaHTML(p)}</div>
     <div class="form mt"><div class="fld"><span>Observações gerais do odontograma</span><textarea rows="2" onchange="const p=pac('${p.id}');p.odoObs=this.value;DB.put('patients',p);UI.toast('Salvo')">${esc(p.odoObs || '')}</textarea></div></div>
   </div>`;

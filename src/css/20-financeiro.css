@@ -61,7 +61,7 @@ input:disabled,select:disabled,textarea:disabled{opacity:.75;-webkit-text-fill-c
   .fin-seg,.orc-seg{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none} .fin-seg button,.orc-seg button{white-space:nowrap;flex-shrink:0}
   .kpi{padding:13px 14px} .fin-abas~.g4 .kpi .val{font-size:19px}
   .orc-funil{grid-template-columns:1fr 1fr} .orc-funil>:first-child{grid-column:span 2} .orc-lv{flex-direction:column;align-items:flex-end;gap:4px}
-  .fin-cxh{display:none} .fin-cx{grid-template-columns:1fr 1fr;gap:8px 14px;padding:14px 0} .fin-cx small{display:block} .fin-cx>:first-child,.fin-cx>label{grid-column:span 2}
+  .fin-cxh{display:none} .fin-cx{grid-template-columns:1fr 1fr;gap:8px 14px;padding:14px 0} .fin-cx small{display:block} .fin-cx>:first-child{grid-column:span 2} .fin-cx>:last-child{grid-column:span 2;display:flex;justify-content:space-between} .form .orc-dt{grid-column:span 6} .orc-dt input{padding-left:8px;padding-right:6px}
   .fin-dre{grid-template-columns:minmax(0,1fr) 104px} .fin-dre>:nth-child(3){display:none} .fin-sem{font-size:12.5px;gap:4px;grid-template-columns:1.1fr 1fr 1fr 1.1fr}
   .fin-tx{grid-template-columns:1fr 1fr} .fin-tx>b{grid-column:span 2} .fin-tx .fin-txl{grid-column:span 2}
   .orc-it{grid-template-columns:1fr 1fr 1fr;padding:14px 0} .orc-it .orc-n{grid-column:span 3} .orc-it>:nth-child(2){grid-column:span 3} .orc-it .i-del{grid-column:3;justify-self:end;margin-top:-6px} .orc-it .i-del{grid-column:span 3}

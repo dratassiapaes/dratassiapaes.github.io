@@ -51,7 +51,7 @@ div.op-kpi{cursor:default}
 @media (max-width:640px){
   .op-row{flex-wrap:wrap;gap:8px 12px;padding:12px 14px}
   .op-row .m{flex-basis:calc(100% - 130px)}
-  .op-row .st{order:3;flex:1;flex-direction:row;flex-wrap:wrap;min-width:0}
+  .op-row .st{order:3;flex:1 1 45%;flex-direction:row;flex-wrap:wrap;min-width:0}
   .op-row .ac{order:4}
   .op-row .q{min-width:96px}
 }
