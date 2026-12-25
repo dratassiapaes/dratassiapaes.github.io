@@ -8,7 +8,7 @@ const Ini = {
   hoje: () => DB.all('appointments').filter(a => a.data === todayISO() && a.status !== 'Cancelado').sort((a, b) => a.hora.localeCompare(b.hora)),
   fim: a => hm2min(a.hora) + (+a.duracao || 30),
   duracao(min) { const h = Math.floor(min / 60), m = min % 60; return h ? `${h} h${m ? ' ' + m + ' min' : ''}` : `${m} min`; },
-  proximo(ags) { const n = this.agora(), ab = ags.filter(this.aberto); return ab.find(a => a.status === 'Em atendimento') || ab.find(a => this.fim(a) >= n) || null; },
+  proximo(ags) { const n = this.agora(), ab = ags.filter(this.aberto); return ab.filter(a => a.status === 'Em atendimento').sort((x, y) => (y.inicioEm || '').localeCompare(x.inicioEm || ''))[0] || /* quem está na cadeira agora */ ab.find(a => this.fim(a) >= n) || null; },
 
   /* ---------- ações ---------- */
   iniciar(id) {

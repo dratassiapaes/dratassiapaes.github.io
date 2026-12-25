@@ -1,0 +1,32 @@
+name: Nuvem ativa
+
+# O projeto grátis do Supabase pausa depois de alguns dias sem uso. Duas vezes por dia este fluxo faz uma leitura
+# vazia (sem login, as regras não devolvem nenhum registro). Se a nuvem não responder, o fluxo falha e o GitHub avisa
+# por e-mail. Quando a nuvem passar a ser o Firebase em todos os aparelhos, apague este arquivo.
+on:
+  schedule:
+    - cron: '17 9,21 * * *' # 6h17 e 18h17 em Belém
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  consulta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      URL: https://fkrlcsdjhxwwyvmrdvxr.supabase.co
+      # chave pública (anon), a mesma que já está no app
+      CHAVE: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZrcmxjc2RqaHh3d3l2bXJkdnhyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM0MDA3MzMsImV4cCI6MjEwODk3NjczM30.YEKePuzpJ2qX5yFxYz3qmnRKKArlAZU8dHb8SV6Gj78
+    steps:
+      - name: Consulta leve
+        run: |
+          for t in 1 2 3 4; do
+            # só o código da resposta; o conteúdo não aparece no registro
+            c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 40 -H "apikey: $CHAVE" -H "Authorization: Bearer $CHAVE" "$URL/rest/v1/registros?select=id&limit=1" || true)
+            echo "Tentativa $t: resposta $c"
+            case "$c" in 2??|401) exit 0 ;; esac
+            if [ "$t" -lt 4 ]; then sleep 45; fi
+          done
+          echo "::error::A nuvem não respondeu. Entre no painel do Supabase e veja se o projeto está pausado."
+          exit 1

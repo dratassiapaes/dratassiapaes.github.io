@@ -346,7 +346,7 @@ const DEMO_EVOL = [
 ];
 function loadDemo() {
   const t = todayISO(), prof = [S().clinica.titulo, S().clinica.profissional].filter(Boolean).join(' ');
-  const as = (dia, hm) => new Date(dia + 'T' + hm + ':00').toISOString();
+  const agora = new Date().toISOString(), as = (dia, hm) => { const x = new Date(dia + 'T' + hm + ':00').toISOString(); return x > agora ? agora : x; }; // nada de registro "criado" no futuro
   const cpfDemo = i => { let d = String(i + 1).padStart(9, '0'); for (let k = 0; k < 2; k++) { let s = 0; for (let j = 0; j < d.length; j++) s += +d[j] * (d.length + 1 - j); d += (s * 10) % 11 % 10; } return maskCPF(d); };
   const nomes = [['Mariana Costa Lima', 'F', '1992-' + t.slice(5, 7) + '-14', 'Instagram', 'Arquiteta'], ['Juliana Ferreira Alves', 'F', '1988-03-22', 'Indicação de paciente', 'Professora'], ['Carlos Eduardo Souza', 'M', '1979-11-05', 'Google', 'Engenheiro civil'], ['Beatriz Nogueira', 'F', '1996-07-30', 'Instagram', 'Publicitária'], ['Ana Paula Monteiro', 'F', '1985-' + t.slice(5, 7) + '-' + String(Math.min(28, +t.slice(8) + 3)).padStart(2, '0'), 'Indicação de paciente', 'Enfermeira'], ['Rafael Teixeira', 'M', '1990-01-18', 'Instagram', 'Analista de sistemas'], ['Fernanda Ribeiro', 'F', '1983-09-09', 'WhatsApp', 'Empresária'], ['Larissa Pinheiro', 'F', addMonths(t, -16 * 12 - 4), 'TikTok', 'Estudante'], ['Patrícia Gomes', 'F', '1975-12-12', 'Passou em frente', 'Contadora'], ['Gabriela Martins', 'F', '1994-04-02', 'Instagram', 'Fisioterapeuta'], ['Lucas Andrade', 'M', '1987-08-16', 'Google', 'Motorista'], ['Camila Barbosa', 'F', '1991-06-28', 'Indicação de paciente', 'Nutricionista']];
   const ruas = ['Tv. Exemplo', 'Av. Modelo', 'Rua das Mangueiras', 'Pass. Demonstração'];

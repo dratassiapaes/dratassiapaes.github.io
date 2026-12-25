@@ -1,16 +1,12 @@
-/* ================= Nuvem: login + sincronização (Firebase por REST) =================
-   Como a sincronização evita perder dados:
+/* ================= Nuvem: login + sincronização =================
+   O servidor é escolhido em 00-nuvem.js e acessado por um adaptador (02-nuvens.js). Como a sincronização evita perder dados:
    - cada gravação entra no aparelho JUNTO com a pendência de envio (mesma transação);
    - a "sombra" guarda a última versão que o servidor e este aparelho tinham em comum;
-   - o envio só é aceito se o servidor ainda estiver nessa versão (precondição updateTime). Se outro aparelho
-     mudou o registro antes, o app baixa a versão dele, junta campo a campo (sombra x aqui x lá) e reenvia.
-     Só quando o MESMO campo mudou nos dois é que fica o mais recente, e o outro valor vai para
-     "Alterações para conferir", de onde pode ser recuperado;
+   - o envio só é aceito se o servidor ainda estiver nessa versão. Se outro aparelho mudou o registro antes, o app baixa a
+     versão dele, junta campo a campo (sombra x aqui x lá) e reenvia. Só quando o MESMO campo mudou nos dois é que fica o
+     mais recente, e o outro valor vai para "Alterações para conferir", de onde pode ser recuperado;
    - registro apagado num aparelho e editado em outro é mantido;
-   - a posição de leitura é gravada na mesma transação dos dados recebidos.
-   Servidor: clinicas/{uid}/registros/{col|id} com col, id, del, dados (JSON), em (hora do servidor), ed (hora da edição),
-   h (conferência do conteúdo), n (número de partes) e tam. Conteúdo grande vai em .../partes/{h_0..}. */
-const SYNC = { get key() { return NUVEM.apiKey; }, get projeto() { return NUVEM.projectId; }, auth: 'https://identitytoolkit.googleapis.com/v1/accounts:', renova: 'https://securetoken.googleapis.com/v1/token', dados: 'https://firestore.googleapis.com/v1/', ESPACO: 1073741824, JUNTO: 100000, LOTE: 6000000 };
+   - a posição de leitura é gravada na mesma transação dos dados recebidos. */
 const SYNC_NOMES = { patients: ['paciente', 'pacientes'], appointments: ['agendamento', 'agendamentos'], procedures: ['procedimento', 'procedimentos'], budgets: ['orçamento', 'orçamentos'], transactions: ['lançamento financeiro', 'lançamentos financeiros'], products: ['produto do estoque', 'produtos do estoque'], stockMoves: ['movimento de estoque', 'movimentos de estoque'], records: ['evolução', 'evoluções'], documents: ['documento', 'documentos'], facemaps: ['mapa facial', 'mapas faciais'], photos: ['foto', 'fotos'], settings: ['configuração', 'configurações'], waitlist: ['item da lista de espera', 'lista de espera'], tasks: ['tarefa', 'tarefas'], plans: ['plano de tratamento', 'planos de tratamento'], perio: ['periograma', 'periogramas'], packages: ['pacote', 'pacotes'], labs: ['serviço de laboratório', 'serviços de laboratório'], sterilizations: ['esterilização', 'esterilizações'], leads: ['contato', 'contatos'], surveys: ['pesquisa', 'pesquisas'], suppliers: ['fornecedor', 'fornecedores'], cashClosings: ['fechamento de caixa', 'fechamentos de caixa'] };
 const SYNC_CAMPOS = { nome: 'Nome', celular: 'Celular', telefone: 'Telefone', email: 'E-mail', obs: 'Observações', data: 'Data', hora: 'Hora', status: 'Situação', valor: 'Valor', descricao: 'Descrição', duracao: 'Duração', nascimento: 'Nascimento', cpf: 'CPF', texto: 'Texto', titulo: 'Título', preco: 'Preço', custo: 'Custo', minimo: 'Mínimo', pagoEm: 'Pago em', forma: 'Forma de pagamento', vencimento: 'Vencimento', endereco: 'Endereço', anamnese: 'Anamnese', odontograma: 'Odontograma', itens: 'Itens', clinica: 'Clínica', agenda: 'Agenda', msgs: 'Mensagens', lotes: 'Lotes', qtd: 'Quantidade', tags: 'Etiquetas', regiao: 'Região', pontos: 'Pontos', r: 'Resposta', v: 'Resposta', d: 'Detalhe', faces: 'Faces', procedimentos: 'Procedimentos', autoLock: 'Bloqueio automático', tema: 'Aparência', pin: 'Senha do aparelho' };
 
@@ -64,85 +60,72 @@ const SyncMerge = {
 const Cloud = {
   sess: null, busy: false, again: false, status: '', lastOk: '', pendentes: 0, conflitos: 0, vencida: false, erro: '', temNova: false, desconhecidas: 0,
   meta: { id: '_meta' }, _t: null, _ger: {}, _falhas: new Map(), _suja: false, _pend: null, _abas: new Map(), _pagina: 150, _canal: null, _uso: Date.now(),
-  enabled: () => !!(SYNC.key && SYNC.projeto),
+  mudou: false, _usa: null, // nuvem anterior, só enquanto se muda de uma para outra
+  get ad() { return Nuvens[this._usa || NUVEM.tipo]; },
+  enabled: () => !!Nuvens[NUVEM.tipo]?.pronto(),
   on() { return this.enabled() && !!this.sess; },
   // anota pendências sempre que os dados pertencem a uma conta, mesmo com a sessão vencida
   rastreia() { return this.enabled() && !!(this.sess || this.meta.dono); },
-  load() { try { this.sess = JSON.parse(localStorage.getItem('cs_conta') || 'null'); } catch { this.sess = null; } this.lastOk = localStorage.getItem('cs_ok') || ''; },
-  persist() { this.sess ? localStorage.setItem('cs_conta', JSON.stringify(this.sess)) : localStorage.removeItem('cs_conta'); },
+  load() { try { this.sess = JSON.parse(localStorage.getItem(this.ad.chave) || 'null'); } catch { this.sess = null; } this.lastOk = localStorage.getItem('cs_ok') || ''; },
+  persist() { this.sess ? localStorage.setItem(this.ad.chave, JSON.stringify(this.sess)) : localStorage.removeItem(this.ad.chave); },
   async preparar() {
-    if (localStorage.getItem('cs_sess')) { localStorage.removeItem('cs_sess'); localStorage.removeItem('cs_ok'); } // sessão da nuvem antiga: os dados do aparelho ficam
-    localStorage.removeItem('cs_seq'); this.load();
-    this.meta = (await DB.req(DB.db.transaction('sombra').objectStore('sombra').get('_meta'))) || { id: '_meta' };
+    const meta = this.meta = (await DB.req(DB.db.transaction('sombra').objectStore('sombra').get('_meta'))) || { id: '_meta' }, ls = k => localStorage.getItem(k);
+    if (!meta.nuvem) { // primeira abertura desta versão
+      if (ls('cs_seq') !== null || ls('cs_sess') || ls('cs_ok')) { // o app anterior já usava a nuvem neste aparelho
+        meta.nuvem = 'supabase'; if (ls('cs_seq') !== null) meta.legado = +ls('cs_seq') || 0; // até onde o app anterior tinha lido
+        try { meta.dono = JSON.parse(ls('cs_sess'))?.uid; } catch {}
+      } else meta.nuvem = NUVEM.tipo;
+    }
+    this.mudou = this.enabled() && meta.nuvem !== NUVEM.tipo; if (this.mudou) this._usa = meta.nuvem;
+    this.load();
     const sig = COLS.join();
-    if (this.meta.cols !== sig) { this.meta.cols = sig; this.meta.lo = ''; this.meta.pg = null; } // esta versão conhece coleções novas: relê tudo
-    await this.salvarMeta();
+    if (meta.cols !== sig) Object.assign(meta, { cols: sig, cursor: 0, lo: '', pg: null, varrido: false }); // esta versão conhece coleções novas: relê tudo
+    await this.salvarMeta(); localStorage.removeItem('cs_seq');
     try { this._canal = new BroadcastChannel('clinica-studio'); this._canal.onmessage = e => this.deOutraAba(e.data); } catch {}
-    addEventListener('storage', e => { if (e.key !== 'cs_conta') return; this.load(); if (!this.sess) this.venceu(); });
+    addEventListener('storage', e => { if (e.key !== this.ad.chave) return; this.load(); if (!this.sess) this.venceu(); });
     await this.contar();
   },
   salvarMeta() { const tx = DB.db.transaction('sombra', 'readwrite'); tx.objectStore('sombra').put(this.meta); return DB.done(tx); },
 
-  /* ---------- rede e autenticação ---------- */
-  async pedir(url, opt = {}, ms = 40000) {
-    const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms); // sem isto, um pedido travado parava a sincronização
-    // informa só o endereço do site (sem a página), para que a chave possa ser restrita a este domínio
-    try { const r = await fetch(url, { ...opt, signal: ac.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'strict-origin' }); const txt = await r.text(); let j = null; try { j = txt ? JSON.parse(txt) : null; } catch {} return { ok: r.ok, status: r.status, j }; }
-    catch (e) { const x = new Error('Sem conexão com a internet. Conecte e tente de novo.'); x.rede = true; throw x; }
-    finally { clearTimeout(t); }
-  },
-  erroDe(r) { const o = (Array.isArray(r.j) ? r.j[0] : r.j)?.error || {}; const e = new Error(o.message || (typeof o === 'string' ? o : '') || 'Erro ' + r.status); e.status = r.status; e.cod = o.status || ''; return e; },
-  async auth(acao, body) {
-    const r = await this.pedir(`${SYNC.auth}${acao}?key=${encodeURIComponent(SYNC.key)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(acao === 'sendOobCode' ? { 'X-Firebase-Locale': 'pt-BR' } : {}) }, body: JSON.stringify(body) });
-    if (r.ok) return r.j || {};
-    const e = this.erroDe(r), c = e.message; e.cod = c.split(/[ :]/)[0];
-    const T = { INVALID_LOGIN_CREDENTIALS: 'E-mail ou senha incorretos.', INVALID_PASSWORD: 'E-mail ou senha incorretos.', EMAIL_NOT_FOUND: 'E-mail ou senha incorretos.', INVALID_EMAIL: 'Confira o e-mail digitado.', TOO_MANY_ATTEMPTS_TRY_LATER: 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.', RESET_PASSWORD_EXCEED_LIMIT: 'Muitos pedidos de link. Espere um pouco e tente de novo.', USER_DISABLED: 'Esta conta foi desativada.', WEAK_PASSWORD: 'Essa senha é fraca. Escolha outra.', PASSWORD_DOES_NOT_MEET_REQUIREMENTS: 'Essa senha é fraca. Escolha outra.', CREDENTIAL_TOO_OLD_LOGIN_AGAIN: 'Por segurança, saia, entre de novo e troque a senha em seguida.', TOKEN_EXPIRED: 'Sua sessão terminou. Entre de novo.', INVALID_ID_TOKEN: 'Sua sessão terminou. Entre de novo.', OPERATION_NOT_ALLOWED: 'A entrada por e-mail e senha não está ligada na nuvem.', PASSWORD_LOGIN_DISABLED: 'A entrada por e-mail e senha não está ligada na nuvem.' };
-    e.message = T[e.cod] || (r.status === 429 ? T.TOO_MANY_ATTEMPTS_TRY_LATER : r.status >= 500 ? 'O servidor está indisponível no momento. Tente de novo em instantes.' : /api key/i.test(c) ? 'A chave da nuvem não foi aceita. Confira a configuração.' : 'Não foi possível entrar (' + e.cod + ').');
-    throw e;
-  },
+  /* ---------- conta ---------- */
   setSess({ id, refresh, dura, email, uid: u }) {
     // diferença entre o relógio do aparelho e o do servidor
     let skew = 0; try { const iat = JSON.parse(atob(id.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).iat; if (iat) skew = iat * 1000 - Date.now(); } catch {}
     this.sess = { access: id, refresh, exp: Date.now() + ((+dura || 3600) - 60) * 1000, email: email || this.sess?.email, uid: u || this.sess?.uid, skew: Math.abs(skew) > 5000 ? skew : 0 };
     this.vencida = false; this.persist();
   },
-  async login(email, password) { const j = await this.auth('signInWithPassword', { email, password, returnSecureToken: true }); this.setSess({ id: j.idToken, refresh: j.refreshToken, dura: j.expiresIn, email: j.email || email, uid: j.localId }); },
+  agora() { return Date.now() + (this.sess?.skew || 0); },
+  async login(email, senha) { const s = await this.ad.entrar(email, senha); this.setSess({ ...s, email: s.email || email }); },
   async token() {
     if (!this.sess) throw new Error('Sem login');
     if (Date.now() <= this.sess.exp) return this.sess.access;
     this._renova ||= (async () => {
       const velho = this.sess.refresh; this.load(); if (this.sess && this.sess.refresh !== velho && Date.now() <= this.sess.exp) return; // outra aba já renovou
-      const r = await this.pedir(`${SYNC.renova}?key=${encodeURIComponent(SYNC.key)}`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(velho)}` });
-      if (!r.ok) { const e = this.erroDe(r); if (/TOKEN_EXPIRED|USER_DISABLED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN/.test(e.message)) this.venceu(); throw e; } // só sai quando o servidor recusa; falha passageira não derruba
-      this.setSess({ id: r.j.id_token, refresh: r.j.refresh_token, dura: r.j.expires_in, uid: r.j.user_id });
+      try { this.setSess(await this.ad.renovar(velho)); } catch (e) { if (e.recusada) this.venceu(); throw e; } // só sai quando o servidor recusa; falha passageira não derruba
     })().finally(() => { this._renova = null; });
     await this._renova; if (!this.sess) throw new Error('Sem login'); return this.sess.access;
   },
+  // faz o pedido com a sessão atual e renova uma vez se o servidor disser que venceu
+  async comToken(f) { for (let v = 0; ; v++) { const r = await f(await this.token()); if (r.status === 401 && !v && this.sess) { this.sess.exp = 0; continue; } return r; } },
   venceu() {
     this.sess = null; this.vencida = true; this.persist(); this.setStatus();
     if (!this.ocupado()) Gate.show('Sua sessão terminou. Entre de novo para continuar: nada do que você fez se perdeu.');
   },
-  // o Google encerra as sessões dos outros aparelhos quando a senha muda; a resposta traz a sessão nova deste
+  // troca a senha e encerra as outras sessões; devolve se os outros aparelhos foram desconectados
   async trocarSenha(nova) {
-    const j = await this.auth('update', { idToken: await this.token(), password: nova, returnSecureToken: true });
-    if (j.idToken) this.setSess({ id: j.idToken, refresh: j.refreshToken, dura: j.expiresIn, email: j.email, uid: j.localId });
-    localStorage.removeItem('cs_trocar'); Ativ.add('Senha da conta trocada');
+    const r = await this.ad.senhaNova(await this.token(), nova); if (r.sess) this.setSess(r.sess);
+    localStorage.removeItem('cs_trocar'); Ativ.add('Senha da conta trocada', r.outras ? 'Outros aparelhos desconectados' : ''); return r.outras;
   },
-  logout() { this.sess = null; this.vencida = false; this.persist(); },
-  raiz() { return `projects/${SYNC.projeto}/databases/(default)/documents`; },
-  casa() { return `${this.raiz()}/clinicas/${this.sess.uid}`; },
-  async api(caminho, body) {
-    for (let v = 0; ; v++) {
-      const t = await this.token(), r = await this.pedir(SYNC.dados + caminho, { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 90000);
-      if (r.status === 401 && !v && this.sess) { this.sess.exp = 0; continue; }
-      const e = r.ok && !(Array.isArray(r.j) && r.j[0]?.error) ? null : this.erroDe(r); if (!e) return r.j;
-      if (e.status === 429 || e.cod === 'RESOURCE_EXHAUSTED') { const n = Math.min(4, (this._cotaN || 0) + 1); this._cotaN = n; localStorage.setItem('cs_cota', Date.now() + n * 15 * 60000); e.cota = true; } // espera 15, 30, 45 e 60 min
-      if (e.cod === 'ABORTED' && v < 3) { await new Promise(s => setTimeout(s, 400 * (v + 1))); continue; }
-      throw e;
-    }
-  },
-  vinculado() { return !!this.sess && this.meta.dono === this.sess.uid; },
+  logout() { const t = this.sess?.access; this.sess = null; this.vencida = false; this.persist(); if (t) this.ad.sair(t); },
+  vinculado() { return !!this.sess && !this.mudou && this.meta.dono === this.sess.uid; },
+  semCota(e) { const n = Math.min(4, (this._cotaN || 0) + 1); this._cotaN = n; localStorage.setItem('cs_cota', Date.now() + n * 15 * 60000); e.cota = true; }, // espera 15, 30, 45 e 60 min
   cota() { return Math.max(0, (+localStorage.getItem('cs_cota') || 0) - Date.now()); },
+  // esquece o que se referia à nuvem anterior; dados, pendências e conferências do aparelho ficam
+  async mudarNuvem() {
+    this.logout(); const tx = DB.db.transaction(['sombra', 'chegadas'], 'readwrite'), fim = DB.done(tx); this.meta = { id: '_meta', cols: COLS.join(), nuvem: NUVEM.tipo };
+    tx.objectStore('sombra').clear(); tx.objectStore('chegadas').clear(); tx.objectStore('sombra').put(this.meta); await fim;
+    this.mudou = false; this._usa = null; ['cs_ok', 'cs_cota', 'cs_trocar'].forEach(k => localStorage.removeItem(k)); this.load();
+  },
 
   /* ---------- gravação local ---------- */
   item: (col, oid, del) => ({ id: col + '|' + oid, col, oid, del: !!del, t: Date.now() + Math.random() }),
@@ -170,7 +153,7 @@ const Cloud = {
   },
   async limparLocal() {
     const n = [...COLS, 'outbox', 'sombra', 'chegadas', 'conflitos', 'copias', 'atividades'], tx = DB.db.transaction(n, 'readwrite'), fim = DB.done(tx);
-    n.forEach(c => tx.objectStore(c).clear()); this.meta = { id: '_meta', cols: COLS.join() }; tx.objectStore('sombra').put(this.meta);
+    n.forEach(c => tx.objectStore(c).clear()); this.meta = { id: '_meta', cols: COLS.join(), nuvem: this.meta.nuvem }; tx.objectStore('sombra').put(this.meta);
     await fim; await DB.loadAll(); this._falhas.clear();
   },
   contar: debounce(async function () { try { const tx = DB.db.transaction(['outbox', 'conflitos']); Cloud.pendentes = await DB.req(tx.objectStore('outbox').count()); Cloud.conflitos = await DB.req(DB.db.transaction('conflitos').objectStore('conflitos').count()); Cloud.setStatus(); } catch {} }, 60),
@@ -199,31 +182,17 @@ const Cloud = {
     const a = l[i]; for (const k of Object.keys(a)) if (!(k in o)) delete a[k]; Object.assign(a, o);
   },
 
-  /* ---------- formato do servidor ---------- */
-  // hora do servidor com 9 casas, para comparar como texto
-  hora: t => t ? t.replace(/(?:\.(\d+))?Z$/, (m, d) => '.' + (d || '').padEnd(9, '0') + 'Z') : '',
-  nomeDoc(k) { return `${this.casa()}/registros/${k.replace(/[\/%]/g, encodeURIComponent)}`; },
-  deDoc(d) { const f = d.fields || {}, n = x => +(f[x]?.integerValue || 0); return { col: f.col?.stringValue || '', id: f.id?.stringValue || '', deleted: !!f.del?.booleanValue, txt: f.dados?.stringValue || '', em: this.hora(f.em?.timestampValue || d.updateTime), ed: n('ed'), h: f.h?.stringValue || '', n: n('n'), tam: n('tam'), seq: this.hora(d.updateTime), nome: d.name }; },
-  async buscar(nomes) { const out = []; for (let i = 0; i < nomes.length; i += 100) out.push(...((await this.api(this.raiz() + ':batchGet', { documents: nomes.slice(i, i + 100) })) || [])); return out; },
-  // junta as partes e confere o conteúdo. O que não conferir fica anotado para nova tentativa: nunca some em silêncio
-  async completar(rows) {
-    const s = DB.db.transaction('sombra').objectStore('sombra'), sh = await Promise.all(rows.map(r => DB.req(s.get(r.col + '|' + r.id)))), out = [], tx = new Map();
-    rows = rows.filter((r, i) => !(sh[i]?.seq >= r.seq)); // já conhecidos: não baixa de novo
-    const pedacos = rows.flatMap(r => r.deleted || !COLS.includes(r.col) ? [] : Array.from({ length: r.n }, (_, i) => `${r.nome}/partes/${r.h}_${i}`));
-    for (let i = 0; i < pedacos.length; i += 8) for (const x of (await this.api(this.raiz() + ':batchGet', { documents: pedacos.slice(i, i + 8) })) || []) if (x.found) tx.set(x.found.name, x.found.fields?.t?.stringValue || '');
-    this.meta.refazer ||= [];
-    for (const r of rows) {
-      const k = r.col + '|' + r.id;
-      if (COLS.includes(r.col) && !r.deleted) {
-        if (r.n) r.txt = Array.from({ length: r.n }, (_, i) => tx.get(`${r.nome}/partes/${r.h}_${i}`) || '').join('');
-        try { if (SyncMerge.hash(r.txt) !== r.h) throw 0; r.data = JSON.parse(r.txt); } catch { if (!this.meta.refazer.includes(k)) this.meta.refazer.push(k); continue; }
-      }
-      this.meta.refazer = this.meta.refazer.filter(x => x !== k); delete r.txt; out.push(r);
-    }
-    return out;
-  },
-
   /* ---------- recebimento ---------- */
+  // do que o servidor listou, separa o que falta baixar. Foto que o app anterior já tinha baixado não é baixada de novo
+  async inedito(l) {
+    const tx = DB.db.transaction(['sombra', 'chegadas', 'outbox', 'photos']), novos = [], rows = [], tem = (s, k) => DB.req(tx.objectStore(s).get(k));
+    const inf = await Promise.all(l.map(r => { const k = r.col + '|' + r.id; return Promise.all([tem('sombra', k), tem('chegadas', k), tem('outbox', k), r.col === 'photos' && r.seq <= this.meta.legado ? DB.req(tx.objectStore('photos').getKey(r.id)) : null]); }));
+    l.forEach((r, i) => {
+      const [sh, est, ob, foto] = inf[i]; if (sh?.seq >= r.seq || est?.seq >= r.seq) return;
+      if (!COLS.includes(r.col)) rows.push(r); else if (foto && !ob && !sh) rows.push({ ...r, adota: true }); else novos.push(r);
+    });
+    return { novos, rows };
+  },
   async aplicar(rows, { meta, usando = false } = {}) {
     this.desconhecidas += rows.filter(r => !COLS.includes(r.col)).length;
     rows = rows.filter(r => COLS.includes(r.col) && r.id); const M = SyncMerge, mudou = [];
@@ -234,26 +203,29 @@ const Cloud = {
     rows.forEach((r, i) => {
       const k = r.col + '|' + r.id, [sh, ob, loc, est] = lidos[i], seq = r.seq;
       if ((sh && sh.seq >= seq) || (est && est.seq > seq)) { if (est && est.seq <= (sh?.seq || '')) st('chegadas').delete(k); return; }
-      const rem = r.deleted ? null : { ...(r.data || {}), id: r.id };
+      if (r.adota && !loc) { st('sombra').put({ id: k, seq, data: { id: r.id }, tam: 0 }); return; }
+      const rem = r.adota ? loc : r.deleted ? null : { ...(r.data || {}), id: r.id }, vista = r.vista || (!sh && seq <= this.meta.legado); // versão que o app anterior já tinha lido
       const igualAqui = loc && rem ? M.mesmo(loc, rem) : !loc && !rem;
       // registro em uso na tela ou alterado neste instante: guarda a novidade e junta depois
-      if (!igualAqui && ((usando && loc) || (this._ger[k] || 0) !== ger[i])) { st('chegadas').put({ ...r, id: k, oid: r.id }); return; }
+      if (!igualAqui && ((usando && loc) || (this._ger[k] || 0) !== ger[i])) { st('chegadas').put({ ...r, vista, id: k, oid: r.id }); return; }
       st('chegadas').delete(k);
       const grava = o => { o ? st(r.col).put(o) : st(r.col).delete(r.id); this.noCache(r.col, r.id, o); mudou.push(k); };
       const pronto = () => { if (ob) st('outbox').delete(k); };
       const anota = (tipo, x = {}) => st('conflitos').put({ id: uid(), quando: new Date().toISOString(), col: r.col, oid: r.id, tipo, nome: this.rotulo(r.col, loc || rem), ...x });
-      const quandoLa = Math.min(r.ed || Infinity, Date.parse(r.em) || Infinity), base = sh?.data;
+      const quandoLa = Math.min(r.ed || Infinity, Date.parse(r.em) || Infinity), base = sh ? sh.data : vista && rem ? M.resumo(M.limpo(rem)) : undefined;
+      // sem pendência anotada, mas mais novo que o da nuvem: trata como alteração daqui
+      const aqui = ob || (!sh && loc && rem && r.col !== 'settings' && String(loc.atualizadoEm || '') > String(rem.atualizadoEm || '') ? this.item(r.col, r.id, false) : null);
       if (igualAqui) pronto();
-      else if (!ob) grava(rem);
+      else if (!aqui) grava(rem);
       else if (!loc) { // apagado aqui
         if (base && M.mesmo(base, rem)) { /* lá continua igual: a exclusão segue para envio */ }
         else { grava(rem); pronto(); anota('apagado-aqui'); }
       } else if (!rem) { // editado aqui, apagado lá: mantém e reenvia, a não ser que a cópia daqui seja mais velha que a exclusão
         if (!sh && (Date.parse(loc.atualizadoEm) || 0) < quandoLa) { grava(null); pronto(); } else if (base) anota('apagado-la');
       } else {
-        const cx = { base: !!base, local: !base && r.col === 'settings' ? false : (base ? ob.t : Date.parse(loc.atualizadoEm) || 0) + (this.sess?.skew || 0) >= quandoLa, perdas: [] }, m = M.junta(base, loc, rem, cx);
+        const cx = { base: !!base, local: !base && r.col === 'settings' ? false : (base ? aqui.t : Date.parse(loc.atualizadoEm) || 0) + (this.sess?.skew || 0) >= quandoLa, perdas: [] }, m = M.junta(base, loc, rem, cx);
         const p = cx.perdas.filter(x => !['atualizadoEm', 'ultimoBackup'].includes(x.p[0])); if (p.length && (base || r.col !== 'settings')) anota('campos', { campos: p });
-        if (!M.mesmo(m, loc)) grava(m); if (M.mesmo(m, rem)) pronto();
+        if (!M.mesmo(m, loc)) grava(m); if (M.mesmo(m, rem)) pronto(); else if (!ob) st('outbox').put(aqui);
       }
       st('sombra').put({ id: k, seq, data: M.resumo(M.limpo(rem)), h: r.h, n: r.n, tam: r.tam });
     });
@@ -262,78 +234,50 @@ const Cloud = {
     if (mudou.length) this._canal?.postMessage(mudou);
     return { n: mudou.length, cfg: mudou.some(k => k.startsWith('settings|')) };
   },
-  consulta(ini, limite) {
-    return this.api(this.casa() + ':runQuery', { structuredQuery: { from: [{ collectionId: 'registros' }], orderBy: [{ field: { fieldPath: 'em' }, direction: 'ASCENDING' }, { field: { fieldPath: '__name__' }, direction: 'ASCENDING' }], ...(ini ? { startAt: { values: [{ timestampValue: ini.em }, ...(ini.nome ? [{ referenceValue: ini.nome }] : [])], before: !ini.nome } } : {}), limit: limite } });
-  },
-  /* A hora "em" é do servidor, mas duas gravações simultâneas podem aparecer fora de ordem. Por isso a próxima leitura
-     recomeça 60 s antes da anterior (meta.lo); o que já é conhecido é ignorado. Dentro de uma leitura longa, a posição
-     exata (em, nome) fica em meta.pg, para continuar de onde parou sem pular empates. */
   async pull(onProgress) {
     const tot = { n: 0, cfg: false }, soma = r => { tot.n += r.n; tot.cfg ||= r.cfg; };
     if (!this.ocupado()) { const est = await DB.req(DB.db.transaction('chegadas').objectStore('chegadas').getAll()); if (est.length) soma(await this.aplicar(est.map(e => ({ ...e, id: e.oid })))); }
-    if (this.meta.refazer?.length) { const l = await this.buscar(this.meta.refazer.slice(0, 20).map(k => this.nomeDoc(k))); soma(await this.aplicar(await this.completar(l.filter(x => x.found).map(x => this.deDoc(x.found))), { usando: this.ocupado() })); }
+    if (this.meta.refazer?.length) soma(await this.aplicar((await this.ad.buscar(this, this.meta.refazer.slice(0, 20))).rows, { usando: this.ocupado() }));
     for (let lidas = 0; ;) {
-      const pg = this.meta.pg, lim = this._pagina; let res;
-      try { res = (await this.consulta(pg || (this.meta.lo ? { em: this.meta.lo } : null), lim)) || []; }
-      catch (e) { if (e.rede && navigator.onLine && lim > 8) { this._pagina = Math.ceil(lim / 3); continue; } throw e; } // página pesada demais para a conexão: pede menos
-      const rows = res.filter(x => x.document).map(x => this.deDoc(x.document)), t1 = pg?.t1 || res.find(x => x.readTime)?.readTime || '', acabou = rows.length < lim, ult = rows[rows.length - 1];
-      const lo = acabou && t1 ? [this.meta.lo || '', this.hora(new Date(Date.parse(t1) - 60000).toISOString())].sort()[1] : this.meta.lo;
-      const l = await this.completar(rows);
-      soma(await this.aplicar(l, { usando: this.ocupado(), meta: acabou ? { lo, pg: null, completo: true } : { pg: { em: ult.em, nome: ult.nome, t1 } } }));
-      lidas += rows.length; if (rows.length) onProgress?.(lidas); if (acabou) break;
+      const lim = this._pagina; let p;
+      try { p = await this.ad.ler(this, this.meta, lim); }
+      catch (e) { if (e.rede && navigator.onLine && lim > 1) { this._pagina = Math.ceil(lim / 3); continue; } throw e; } // página pesada demais para a conexão: pede menos
+      soma(await this.aplicar(p.rows, { usando: this.ocupado(), meta: p.meta }));
+      lidas += p.lidas; if (p.lidas) onProgress?.(lidas); if (p.acabou) break;
     }
+    if (!this.meta.varrido) await this.varrer();
     return tot;
+  },
+  // depois da primeira leitura completa: o que existe aqui e a nuvem nunca teve entra na fila de envio
+  async varrer() {
+    const tx = DB.db.transaction([...COLS, 'outbox', 'sombra', 'chegadas'], 'readwrite'), fim = DB.done(tx), o = tx.objectStore('outbox'), ks = n => DB.req(tx.objectStore(n).getAllKeys());
+    const tem = new Set([...await ks('sombra'), ...await ks('chegadas'), ...await ks('outbox'), ...(this.meta.refazer || [])]);
+    for (const c of COLS) for (const id of await ks(c)) if (!tem.has(c + '|' + id)) o.put(this.item(c, id, false));
+    const nova = { ...this.meta, varrido: true, completo: true }; delete nova.legado; tx.objectStore('sombra').put(nova); await fim; this.meta = nova;
   },
 
   /* ---------- envio ---------- */
-  // corta sem partir um emoji ao meio; cada parte fica abaixo do limite de 1 MiB por documento
-  fatias(s) { const max = /^[\x00-\x7f]*$/.test(s) ? 900000 : 300000, l = []; for (let i = 0; i < s.length;) { let f = Math.min(s.length, i + max); if (f < s.length && (s.charCodeAt(f - 1) & 0xfc00) === 0xd800) f--; l.push(s.slice(i, f)); i = f; } return l; },
-  montar(b) {
-    const T = v => ({ stringValue: v }), I = v => ({ integerValue: String(Math.round(v)) }), nome = this.nomeDoc(b.k), txt = b.data ? JSON.stringify(b.data) : '', h = txt ? SyncMerge.hash(txt) : '', pt = txt.length > SYNC.JUNTO ? this.fatias(txt) : [], tam = new Blob([txt]).size;
-    Object.assign(b, { h, n: pt.length, tam });
-    b.partes = pt.map((t, i) => ({ update: { name: `${nome}/partes/${h}_${i}`, fields: { t: T(t) } } }));
-    b.sobra = b.sh?.n && b.sh.h !== h ? Array.from({ length: b.sh.n }, (_, i) => ({ delete: `${nome}/partes/${b.sh.h}_${i}` })) : [];
-    b.principal = { update: { name: nome, fields: { col: T(b.col), id: T(b.oid), del: { booleanValue: !b.data }, dados: T(pt.length ? '' : txt), h: T(h), n: I(pt.length), tam: I(tam), ed: I(b.t + (this.sess?.skew || 0)) } }, updateTransforms: [{ fieldPath: 'em', setToServerValue: 'REQUEST_TIME' }], currentDocument: b.sh?.seq ? { updateTime: b.sh.seq } : { exists: false } };
-    const bytes = x => new Blob([JSON.stringify(x)]).size; b.pesos = b.partes.map(bytes); b.peso = b.pesos.reduce((a, x) => a + x, 0) + bytes(b.principal); return b;
-  },
   // devolve quantos registros precisaram de nova junção (outro aparelho gravou antes)
   async push({ forcar = false } = {}) {
     const lk = DB.db.transaction(['outbox', 'chegadas']), [fila, espera] = await Promise.all([DB.req(lk.objectStore('outbox').getAll()), DB.req(lk.objectStore('chegadas').getAllKeys())]);
-    const M = SyncMerge, presos = new Set(espera), commit = w => this.api(this.raiz() + ':commit', { writes: w }); let lote = [], peso = 0, nw = 0, juntar = 0;
-    const confirma = async (l, rep) => {
+    const M = SyncMerge, ad = this.ad, presos = new Set(espera); let lote = [], peso = 0, nw = 0, juntar = 0;
+    const confirma = async l => {
       const tx = DB.db.transaction(['outbox', 'sombra'], 'readwrite'), fim = DB.done(tx), o = tx.objectStore('outbox');
       for (const b of l) {
         const cur = await DB.req(o.get(b.k)); if (cur && cur.t === b.t) o.delete(b.k); // editado durante o envio: continua pendente
-        tx.objectStore('sombra').put({ id: b.k, seq: this.hora(rep.writeResults?.[b.pos]?.updateTime || rep.commitTime), data: b.res, h: b.h, n: b.n, tam: b.tam });
+        tx.objectStore('sombra').put({ id: b.k, seq: b.seq, data: b.res, h: b.h, n: b.n, tam: b.tam });
       }
       await fim; this.pendentes = Math.max(0, this.pendentes - l.length); this._cotaN = 0; this.setStatus();
     };
-    const grava = async l => {
-      const w = [];
-      for (const b of l) {
-        // registro maior que um envio: manda as partes antes; ele só passa a valer com o principal, no último envio
-        if (b.peso > SYNC.LOTE) { let g = [], p = 0; for (const [i, x] of b.partes.entries()) { if (g.length && p + b.pesos[i] > SYNC.LOTE) { await commit(g); g = []; p = 0; } g.push(x); p += b.pesos[i]; } if (g.length) await commit(g); } else w.push(...b.partes);
-        b.pos = w.length; w.push(b.principal, ...b.sobra);
-      }
-      await confirma(l, await commit(w));
-    };
-    const mudouLa = e => ['FAILED_PRECONDITION', 'ALREADY_EXISTS', 'NOT_FOUND'].includes(e.cod);
-    const resolve = async l => {
-      const res = await this.buscar(l.map(b => this.nomeDoc(b.k))), rows = await this.completar(res.filter(x => x.found).map(x => this.deDoc(x.found))); await this.aplicar(rows, { usando: this.ocupado() });
-      const some = new Set(res.filter(x => x.missing).map(x => x.missing)), tx = DB.db.transaction('sombra', 'readwrite'), fim = DB.done(tx); l.forEach(b => { if (some.has(this.nomeDoc(b.k))) tx.objectStore('sombra').delete(b.k); }); await fim; juntar += l.length;
-    };
     const envia = async () => {
       const l = lote; lote = []; peso = 0; nw = 0; if (!l.length) return;
-      try { await grava(l); }
-      catch (e) {
-        if (mudouLa(e)) return resolve(l);
-        if (e.cod !== 'INVALID_ARGUMENT' && e.status !== 413) throw e;
-        // um registro recusado não pode travar os outros
-        for (const b of l) try { await grava([b]); } catch (x) {
-          if (mudouLa(x)) { await resolve([b]); continue; } if (x.cod !== 'INVALID_ARGUMENT' && x.status !== 413) throw x;
-          const tx = DB.db.transaction('outbox', 'readwrite'), fim = DB.done(tx), o = tx.objectStore('outbox'), cur = await DB.req(o.get(b.k)); if (cur && cur.t === b.t) o.put({ ...cur, erro: x.message, ate: Date.now() + 6e5 }); await fim;
-        }
+      const { mudou, recusados } = await ad.enviar(this, l, confirma);
+      if (mudou.length) {
+        const { rows, faltam } = await ad.buscar(this, mudou.map(b => b.k)); await this.aplicar(rows, { usando: this.ocupado() });
+        if (faltam.length) { const tx = DB.db.transaction('sombra', 'readwrite'), fim = DB.done(tx); faltam.forEach(k => tx.objectStore('sombra').delete(k)); await fim; }
+        juntar += mudou.length;
       }
+      for (const [b, erro] of recusados) { const tx = DB.db.transaction('outbox', 'readwrite'), fim = DB.done(tx), o = tx.objectStore('outbox'), cur = await DB.req(o.get(b.k)); if (cur && cur.t === b.t) o.put({ ...cur, erro, ate: Date.now() + 6e5 }); await fim; }
     };
     // primeiro os dados, depois as fotos, que são pesadas
     for (const it of fila.sort((a, b) => (a.col === 'photos') - (b.col === 'photos') || a.t - b.t)) {
@@ -342,14 +286,17 @@ const Cloud = {
       if (!ob) continue;
       const res = data ? M.resumo(M.limpo(data)) : null;
       if (sh ? M.igual(res, sh.data) : !data) { const t2 = DB.db.transaction('outbox', 'readwrite'), fim = DB.done(t2), o = t2.objectStore('outbox'), cur = await DB.req(o.get(it.id)); if (cur && cur.t === ob.t) o.delete(it.id); await fim; continue; } // nada mudou de fato, ou nunca chegou à nuvem
-      const b = this.montar({ k: it.id, col: it.col, oid: it.oid, t: ob.t, data, res, sh }), q = 1 + b.partes.length + b.sobra.length;
-      if (lote.length && (peso + b.peso > SYNC.LOTE || nw + q > 400)) await envia();
-      lote.push(b); peso += b.peso; nw += q;
+      const b = { k: it.id, col: it.col, oid: it.oid, t: ob.t, data: data || null, res, sh }; ad.montar(this, b);
+      if (lote.length && (peso + b.peso > ad.LOTE || nw + b.q > ad.MAX)) await envia();
+      lote.push(b); peso += b.peso; nw += b.q;
     }
     await envia();
+    // o que não coube no aparelho vai direto da memória para a nuvem
+    for (const [k, f] of [...this._falhas]) if (f.obj) {
+      const b = { k, col: f.c, oid: f.id, t: Date.now(), data: f.obj, sh: await DB.req(DB.db.transaction('sombra').objectStore('sombra').get(k)) }; ad.montar(this, b); await ad.enviar(this, [b], async () => { if (this._falhas.get(k) === f) this._falhas.delete(k); this.setStatus(); });
+    }
     return juntar;
   },
-  async remoteEmpty() { return !((await this.api(this.casa() + ':runQuery', { structuredQuery: { from: [{ collectionId: 'registros' }], where: { fieldFilter: { field: { fieldPath: 'del' }, op: 'EQUAL', value: { booleanValue: false } } }, limit: 1 } })) || []).some(x => x.document); },
   // espaço aproximado: conteúdo + folga por registro
   async espaco() { return (await DB.req(DB.db.transaction('sombra').objectStore('sombra').getAll())).reduce((a, x) => a + (x.id === '_meta' ? 0 : (x.tam || 0) + 3000), 0); },
 
@@ -373,7 +320,7 @@ const Cloud = {
       const r = await this.ciclo({ forcar });
       if (r) { if (r.n) afterRemoteChange(r.cfg); this.lastOk = new Date().toISOString(); localStorage.setItem('cs_ok', this.lastOk); }
       this.erro = ''; this.setStatus('ok');
-    } catch (e) { console.warn('sync', e.message); this.erro = e.message; this.setStatus(e.cota ? 'cota' : e.rede ? 'offline' : 'erro'); }
+    } catch (e) { console.warn('sync', e.message); this.erro = e.cod === 'PERMISSION_DENIED' ? 'PERMISSION_DENIED' : e.message; this.setStatus(e.cota ? 'cota' : e.rede ? 'offline' : 'erro'); }
     finally { this.busy = false; this.contar(); if (this.again) { this.again = false; this.soon(800); } }
   },
 
@@ -424,7 +371,7 @@ const Cloud = {
         : `<div class="small">Este aparelho tinha uma versão diferente da nuvem. Ficou a da nuvem.</div><button type="button" class="btn sm mt" data-versao="${x.id}">Usar a versão deste aparelho</button>`}
       <div class="btns" style="justify-content:flex-end"><button type="button" class="btn sm ghost" data-ok="${x.id}">${icon('check', 16)} Conferido</button></div></div>`).join('');
     const nomes = await Promise.all(fila.slice(0, 40).map(f => f.del ? '' : f.col === 'photos' ? DB.req(DB.db.transaction('photos').objectStore('photos').get(f.oid)) : DB.get(f.col, f.oid)));
-    const m = UI.modal({ title: 'Sincronização', body: `<div class="cfg-sit"><span class="cfg-st ${c}"><i></i><span>${esc(t)}</span></span>${this.erro && this.status === 'erro' ? `<div class="small muted">${/PERMISSION_DENIED|insufficient permissions/i.test(this.erro) ? 'A nuvem recusou o acesso: falta publicar as regras de segurança do projeto.' : 'Resposta: ' + esc(this.erro)}</div>` : ''}${this.meta.refazer?.length ? `<div class="alert warn mt">${this.meta.refazer.length} ${this.meta.refazer.length > 1 ? 'registros da nuvem chegaram incompletos' : 'registro da nuvem chegou incompleto'}. O app vai tentar de novo na próxima sincronização.</div>` : ''}${this.on() ? `<div class="cfg-uso"><i style="width:${Math.max(1, Math.min(100, uso / SYNC.ESPACO * 100)).toFixed(1)}%"></i></div><div class="small muted">Espaço usado na nuvem: cerca de ${cfgTam(uso)} de 1 GB</div>` : ''}${this.desconhecidas ? '<div class="alert warn mt">Há informações gravadas por uma versão mais nova do app. Elas estão guardadas na nuvem: atualize este aparelho para vê-las.</div>' : ''}</div>
+    const m = UI.modal({ title: 'Sincronização', body: `<div class="cfg-sit"><span class="cfg-st ${c}"><i></i><span>${esc(t)}</span></span>${this.erro && this.status === 'erro' ? `<div class="small muted">${/PERMISSION_DENIED|insufficient permissions/i.test(this.erro) ? this.ad.negado : 'Resposta: ' + esc(this.erro)}</div>` : ''}${this.meta.refazer?.length ? `<div class="alert warn mt">${this.meta.refazer.length} ${this.meta.refazer.length > 1 ? 'registros da nuvem chegaram incompletos' : 'registro da nuvem chegou incompleto'}. O app vai tentar de novo na próxima sincronização.</div>` : ''}${this.on() ? `<div class="cfg-uso"><i style="width:${Math.max(1, Math.min(100, uso / this.ad.ESPACO * 100)).toFixed(1)}%"></i></div><div class="small muted">Espaço usado na nuvem: cerca de ${cfgTam(uso)} de ${this.ad.espacoTxt}</div>` : ''}${this.desconhecidas ? '<div class="alert warn mt">Há informações gravadas por uma versão mais nova do app. Elas estão guardadas na nuvem: atualize este aparelho para vê-las.</div>' : ''}</div>
       ${conf.length ? `<div class="sec-t">Alterações para conferir (${conf.length})</div><p class="small muted">O mesmo registro foi mexido em dois aparelhos. As mudanças foram juntadas; confira só o que está abaixo.</p>${cHtml}` : ''}
       <div class="sec-t mt">Aguardando envio (${fila.length + this._falhas.size})</div>${fila.length || this._falhas.size ? `<div class="list">${[...this._falhas.values()].map(f => `<div class="li cfg-fila"><div class="grow"><div class="t">${esc(cap(SYNC_NOMES[f.c]?.[0] || f.c))}</div><div class="s err-t">Ainda não foi salva no aparelho</div></div></div>`).join('')}${fila.slice(0, 40).map((f, i) => `<div class="li cfg-fila"><div class="grow"><div class="t">${f.del ? 'Exclusão de ' + esc(SYNC_NOMES[f.col]?.[0] || f.col) : esc(cap(SYNC_NOMES[f.col]?.[0] || f.col)) + (this.rotulo(f.col, nomes[i]) ? ': ' + esc(this.rotulo(f.col, nomes[i])) : '')}</div><div class="s">${new Date(f.t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}${f.erro ? ` · <span class="err-t">recusado pelo servidor (${esc(f.erro).slice(0, 80)})</span>` : ''}</div></div></div>`).join('')}</div>${fila.length > 40 ? `<div class="small muted">e mais ${fila.length - 40}</div>` : ''}<p class="small muted">Tudo isto já está guardado neste aparelho e segue para a nuvem assim que houver internet.</p>` : `<p class="small muted">${this._falhas.size ? '' : 'Nada pendente. Os outros aparelhos já podem ver tudo.'}</p>`}`,
       actions: [{ label: 'Fechar', cls: 'ghost' }, ...(this.on() ? [{ label: 'Sincronizar agora', cls: 'primary', icon: 'refresh', onClick: () => { setTimeout(() => this.sync({ forcar: true }), 50); } }] : this.enabled() ? [{ label: 'Entrar na nuvem', cls: 'primary', onClick: () => { Gate.show(); } }] : [])] });
@@ -486,6 +433,20 @@ const Senha = {
   async validar(p1, p2) { const [n, t, ruim] = this.forca(p1); if (!n || ruim) return t; if (p1 !== p2) return 'As duas senhas não estão iguais.'; if (await this.vazada(p1)) return 'Essa senha já foi exposta. Escolha outra.'; return ''; },
 };
 
+/* ================= Recuperação de senha (Supabase; no Firebase a página é do Google): o link do e-mail volta com os dados depois do # =================
+   Lê e limpa o endereço antes de o roteador ver, inclusive se o link abrir numa janela já aberta. */
+const Recupera = {
+  dados: null,
+  ler() {
+    const h = location.hash.replace(/^#\/?/, ''); if (!/(^|&)(access_token|error|error_code|error_description)=/.test(h)) return false;
+    const q = new URLSearchParams(h); history.replaceState(null, '', location.pathname + '#/inicio');
+    this.dados = q.get('access_token') ? (/^(recovery|invite)$/.test(q.get('type') || '') ? { access: q.get('access_token'), refresh: q.get('refresh_token'), dura: +q.get('expires_in') || 3600 } : null) : { erro: q.get('error_code') || q.get('error') || 'erro' };
+    return true;
+  },
+};
+Recupera.ler();
+addEventListener('hashchange', e => { if (Recupera.ler()) { e.stopImmediatePropagation(); if (Recupera.dados) Gate.recuperar(); } });
+
 /* ================= Tela de entrada da nuvem ================= */
 const Gate = {
   el: null,
@@ -515,25 +476,58 @@ const Gate = {
     this.envio(f, async () => {
       const email = f.email.value.trim(), senha = f.senha.value; if (!email || !senha) throw new Error('Preencha o e-mail e a senha.');
       await Cloud.login(email, senha); localStorage.setItem('cs_email', email);
-      if (await Senha.vazada(senha)) { localStorage.setItem('cs_trocar', '1'); return this.trocar(); }
+      localStorage.removeItem('cs_trocar'); if (await Senha.vazada(senha)) { localStorage.setItem('cs_trocar', '1'); return this.trocar(); }
       await this.concluir(msg);
     });
     $('[data-rec]', f).onclick = async () => {
       const email = f.email.value.trim(), diz = (t, c) => { msg.className = 'small cfg-msg ' + c; msg.textContent = t; }; if (!/.+@.+\..+/.test(email)) { f.email.focus(); return diz('Digite seu e-mail acima e toque de novo.', 'err-t'); }
-      try { diz('Enviando…', 'muted'); await Cloud.auth('sendOobCode', { requestType: 'PASSWORD_RESET', email }).catch(e => { if (e.cod !== 'EMAIL_NOT_FOUND') throw e; }); localStorage.setItem('cs_email', email); diz(`Se ${email} tiver cadastro, chega em alguns minutos um link para criar a senha nova. Depois volte aqui e entre com ela. Veja também o spam.`, 'ok-t'); } catch (e) { diz(e.message, 'err-t'); }
+      try { diz('Enviando…', 'muted'); await Cloud.ad.esqueci(email); localStorage.setItem('cs_email', email); diz(`Se ${email} tiver cadastro, chega em alguns minutos um link para criar a senha nova. Depois volte aqui e entre com ela. Veja também o spam.`, 'ok-t'); } catch (e) { diz(e.message, 'err-t'); }
     };
   },
   hide() { this.el?.remove(); this.el = null; Cloud.avisos(); },
-  // troca obrigatória: a senha usada está na lista das que ficaram expostas
-  trocar() {
-    const f = this.tela('Antes de continuar, crie uma senha nova', `<div class="alert warn" style="margin:0">${icon('shield', 18)}<div>A senha usada até hoje ficou exposta e não é mais segura. Escolha outra para proteger os dados dos seus pacientes.</div></div>
+  // troca obrigatória (a senha usada está na lista das expostas) ou depois do link de recuperação
+  trocar({ recuperacao = localStorage.getItem('cs_trocar') === '2' } = {}) {
+    const f = this.tela(recuperacao ? 'Crie uma senha nova para a sua conta' : 'Antes de continuar, crie uma senha nova', `<div class="alert ${recuperacao ? 'info' : 'warn'}" style="margin:0">${icon('shield', 18)}<div>${recuperacao ? 'Link confirmado. A senha nova vale para todos os seus aparelhos.' : 'A senha usada até hoje ficou exposta e não é mais segura. Escolha outra para proteger os dados dos seus pacientes.'}</div></div>
       <input type="email" autocomplete="username" value="${esc(Cloud.sess?.email || '')}" hidden>${Senha.campos()}<div class="small cfg-msg" data-msg role="alert"></div><button class="btn primary" type="submit">Salvar senha nova</button><button class="btn ghost" type="button" data-sair>Agora não, sair</button>`);
-    $('[data-sair]', f).onclick = () => { Cloud.logout(); this.hide(); this.show(); };
-    let feita = false;
+    $('[data-sair]', f).onclick = () => { Cloud.logout(); localStorage.removeItem('cs_trocar'); this.hide(); this.show(); };
+    let feita = false, outras = true;
     this.envio(f, async msg => {
-      if (!feita) { const e = await Senha.validar(f.p1.value, f.p2.value); if (e) throw new Error(e); await Cloud.trocarSenha(f.p1.value); feita = true; }
-      msg.textContent = 'Senha salva.'; await this.concluir(msg); UI.toast('Senha nova salva. Os outros aparelhos vão pedir a senha.');
+      if (!feita) { const e = await Senha.validar(f.p1.value, f.p2.value); if (e) throw new Error(e); outras = await Cloud.trocarSenha(f.p1.value); feita = true; }
+      msg.textContent = 'Senha salva.'; await this.concluir(msg); UI.toast(outras ? 'Senha nova salva. Os outros aparelhos vão pedir a senha.' : 'Senha nova salva.');
     });
+  },
+  // abriu pelo link do e-mail
+  async recuperar() {
+    const d = Recupera.dados; Recupera.dados = null; if (!d) return; this.hide();
+    const vencido = 'Este link venceu ou já foi usado. Digite seu e-mail e toque em "Esqueci minha senha" para receber outro.', sem = m => Cloud.sess ? UI.modal({ title: 'Link de senha', size: 'sm', body: '<p style="margin:0">Este link venceu ou já foi usado. Você continua conectada; para trocar a senha, use Configurações › Conta e segurança.</p>', actions: [{ label: 'Entendi', cls: 'primary' }] }) : this.show(m, true);
+    if (d.erro) return sem(vencido);
+    try { const x = await Cloud.ad.doLink(d); Cloud.setSess(x); localStorage.setItem('cs_email', x.email || ''); localStorage.setItem('cs_trocar', '2'); this.trocar(); }
+    catch (e) { sem(e.rede ? 'Sem internet para confirmar o link. Conecte e abra o link do e-mail de novo.' : vencido); }
+  },
+  /* A nuvem mudou (00-nuvem.js): antes de passar para a nova, busca na anterior o que faltar neste aparelho.
+     Sem sessão, oferece entrar na conta anterior ou seguir só com o que está aqui. */
+  async mudanca() {
+    const C = Cloud, da = C.lastOk ? new Date(C.lastOk).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : ''; let motivo = 'É preciso entrar mais uma vez na conta anterior para buscar o que foi feito em outros aparelhos.', rede = false;
+    const pronto = async b => { await C.mudarNuvem(); Ativ.add('Mudança de nuvem', b ? 'Dados da nuvem anterior conferidos' : 'Sem buscar na nuvem anterior'); this.hide(); this.show(b ? 'Tudo o que estava na nuvem anterior já está neste aparelho. Entre na conta da nova nuvem para guardar uma cópia lá.' : 'Entre na conta da nova nuvem. O que está neste aparelho será guardado lá.'); };
+    if (C.sess && C.ad.pronto()) {
+      const msg = $('[data-msg]', this.tela('Mudando para a nova nuvem', '<div class="small cfg-msg muted" data-msg role="status">Buscando o que falta na nuvem anterior…</div>'));
+      try { C.meta.dono ||= C.sess.uid; await C.salvarMeta(); await C.ciclo({ espera: true, soReceber: true, onProgress: n => { msg.textContent = `Buscando na nuvem anterior… ${n} registros`; } }); if (C.meta.refazer?.length) throw new Error('Alguns registros chegaram incompletos.'); return pronto(true); }
+      catch (e) { console.warn('mudança', e.message); if (C.sess) { rede = true; motivo = 'Não consegui buscar os dados na nuvem anterior. ' + e.message; } }
+    }
+    const f = this.tela('O app mudou de nuvem', `<div class="alert ${rede ? 'warn' : 'info'}" style="margin:0">${icon(rede ? 'alert' : 'shield', 18)}<div>${esc(motivo)}<br>Os dados deste aparelho estão guardados.${da ? ` Última sincronização: <b>${da}</b>.` : ''}</div></div>
+      ${rede || !C.ad.pronto() ? '' : `<label class="fld"><span>E-mail da conta anterior</span><input name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" value="${esc(C.meta.email || localStorage.getItem('cs_email') || '')}"></label><label class="fld"><span>Senha anterior</span><span class="cfg-olho"><input name="senha" type="password" autocomplete="current-password"><button type="button" class="btn ghost sm" onclick="Senha.ver(this)">Mostrar</button></span></label>`}
+      <div class="small cfg-msg" data-msg role="alert"></div>${C.ad.pronto() ? `<button class="btn primary" type="submit">${rede ? 'Tentar de novo' : 'Entrar e buscar'}</button>` : ''}<button class="btn ghost" type="button" data-seguir>Seguir só com este aparelho</button>`);
+    if (C.ad.pronto()) this.envio(f, async () => {
+      if (!rede) {
+        if (!f.email.value.trim() || !f.senha.value) throw new Error('Preencha o e-mail e a senha.'); await C.login(f.email.value.trim(), f.senha.value);
+        if (C.meta.dono && C.meta.dono !== C.sess.uid) { C.logout(); throw new Error('Esta não é a conta que estava neste aparelho.'); }
+      }
+      await this.mudanca();
+    });
+    $('[data-seguir]', f).onclick = async () => {
+      const vai = await this.perguntar('Seguir sem buscar?', `<div class="alert warn" style="margin:0">${icon('alert', 18)}<div>O que foi feito em outros aparelhos${da ? ` depois de <b>${da}</b>` : ''} pode não aparecer aqui. Continua guardado na nuvem anterior, mas este app deixa de consultá-la.</div></div>`, 'Seguir mesmo assim', 'Voltar');
+      return vai ? pronto(false) : this.mudanca();
+    };
   },
   perguntar(sub, html, ok, nao) { return new Promise(res => { const f = this.tela(sub, `${html}<button class="btn primary" type="submit">${ok}</button><button class="btn ghost" type="button" data-nao>${nao}</button>`); f.onsubmit = e => { e.preventDefault(); res(true); }; $('[data-nao]', f).onclick = () => res(false); }); },
   // depois de autenticar: confere de quem são os dados do aparelho, sincroniza e abre o app
@@ -550,16 +544,16 @@ const Gate = {
     const chegou = n => { msg.textContent = `Baixando seus dados… ${n} registros`; };
     try {
       if (dono !== uidc) {
-        const vazia = await Cloud.remoteEmpty(), temAqui = !novo || await DB.req(DB.db.transaction('photos').objectStore('photos').count()) > 0;
+        const vazia = await Cloud.ad.vazia(Cloud), temAqui = !novo || await DB.req(DB.db.transaction('photos').objectStore('photos').count()) > 0;
         if (!vazia && !temAqui) await Cloud.limparLocal(); // aparelho novo: só recebe
-        Cloud.meta.dono = uidc; Cloud.meta.completo = vazia; if (vazia || temAqui) await Cloud.markAll(); // o que existe aqui sobe, inclusive as fotos
+        Cloud.meta.dono = uidc; Cloud.meta.varrido = false; Cloud.meta.completo = vazia; if (vazia || (temAqui && Cloud.meta.legado === undefined)) await Cloud.markAll(); // o que existe aqui sobe, inclusive as fotos
         await Cloud.salvarMeta();
       }
       Cloud.meta.email = Cloud.sess.email; await Cloud.salvarMeta(); await Cloud.ciclo({ onProgress: chegou, espera: true, soReceber: true });
       Cloud.lastOk = new Date().toISOString(); localStorage.setItem('cs_ok', Cloud.lastOk); Cloud.status = 'ok';
     } catch (e) {
       if (!Cloud.sess) throw new Error('A sessão terminou. Entre de novo.');
-      if (Cloud.meta.dono !== uidc || !Cloud.meta.completo) { Cloud.logout(); const m = e.cota ? 'O limite gratuito da nuvem foi atingido por hoje. Tente de novo mais tarde.' : e.cod === 'PERMISSION_DENIED' ? 'A nuvem recusou o acesso: falta publicar as regras de segurança do projeto.' : e.message; if (!$('[name=senha]', this.el)) { this.hide(); this.show(m, true); return; } throw new Error(m); }
+      if (Cloud.meta.dono !== uidc || !Cloud.meta.completo) { Cloud.logout(); const m = e.cota ? 'O limite gratuito da nuvem foi atingido por hoje. Tente de novo mais tarde.' : e.cod === 'PERMISSION_DENIED' ? Cloud.ad.negado : e.message; if (!$('[name=senha]', this.el)) { this.hide(); this.show(m, true); return; } throw new Error(m); }
       Cloud.erro = e.message; Cloud.status = e.cota ? 'cota' : e.rede ? 'offline' : 'erro'; // os dados já estavam aqui: entra e sincroniza depois
     }
     ensureSettings(); if (!DB.all('procedures').length) seedProcedures();

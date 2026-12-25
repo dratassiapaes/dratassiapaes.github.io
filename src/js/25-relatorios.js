@@ -71,7 +71,7 @@ const Rel = {
 
 const relPct = v => v === null || v === undefined ? '—' : `${v.toLocaleString('pt-BR', { maximumFractionDigits: v && Math.abs(v) < 10 ? 1 : 0 })}%`;
 /* nos cartões, valores a partir de mil sem centavos; o valor exato aparece ao tocar e no CSV */
-const relBrl = v => v === null ? '—' : brl(Math.abs(v) >= 1000 ? Math.round(v) : v).replace(/,00$/, '');
+const relBrl = v => v === null ? '—' : brl(v).replace(/,00$/, ''); // sem arredondar: tem de ser o mesmo número do Financeiro
 const relCurto = v => Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : numBR(Math.round(v));
 const relH = m => `${numBR(Math.round(m / 6) / 10)} h`;
 /* [campo, nome, formato, sobe é bom? (1, -1, 0), tipo de comparação, como é calculado, números usados] */
