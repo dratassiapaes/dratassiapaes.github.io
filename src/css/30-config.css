@@ -54,3 +54,6 @@ span.cfg-st{min-height:0;cursor:default;font-size:15px;font-weight:600}
 #lock-capa{display:none;position:fixed;inset:0;z-index:900;background:var(--bg);color:var(--primary);place-items:center}.lock-capa #lock-capa{display:grid}
 @media (max-height:700px){.lock2 .logo-full{width:130px;margin-bottom:6px}.lock2 .pad{grid-template-columns:repeat(3,60px);gap:8px 18px}.lock2 .pad button{width:60px;height:60px}}
 @media print{#cfg-avisos,#lock-capa{display:none!important}}
+.cfg-bt .t{white-space:normal;overflow:visible;text-overflow:clip}
+#cfgDocClinica a{color:var(--primary);display:inline-block;padding:12px 4px;margin:-12px -4px}
+[name^="msgs."]{field-sizing:content;min-height:96px}
