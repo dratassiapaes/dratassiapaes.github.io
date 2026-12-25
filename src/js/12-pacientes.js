@@ -57,7 +57,7 @@ const Pacs = {
     const aniv = state.pacFiltro === 'aniv' && p.nascimento ? `Faz aniversário dia ${fmtDate(p.nascimento).slice(0, 5)}` : '';
     return `<a class="pac-li" href="#/paciente/${p.id}" onclick="Pacs.y=scrollY">${avatarHTML(p)}
       <div class="pac-li-n"><div class="t">${esc(p.nome)}${al ? `<span class="pac-al" title="Tem alergia">${icon('alert', 14)} Alergia</span>` : ''}</div>
-        <div class="s">${[p.nascimento ? idade(p.nascimento) + ' anos' : '', esc(p.celular || 'sem telefone')].filter(Boolean).join(' · ')}</div>${(p.tags || []).length ? `<div class="pac-tags">${p.tags.slice(0, 3).map(t => `<span class="pill p">${esc(t)}</span>`).join('')}${p.tags.length > 3 ? `<span class="pill">+${p.tags.length - 3}</span>` : ''}</div>` : ''}</div>
+        <div class="s">${[p.nascimento ? idade(p.nascimento) + ' anos' : '', `<span class="nowrap">${esc(p.celular || 'sem telefone')}</span>`].filter(Boolean).join(' · ')}</div>${(p.tags || []).length ? `<div class="pac-tags">${p.tags.slice(0, 3).map(t => `<span class="pill p">${esc(t)}</span>`).join('')}${p.tags.length > 3 ? `<span class="pill">+${p.tags.length - 3}</span>` : ''}</div>` : ''}</div>
       <div class="pac-li-v">${aniv ? `<b>${aniv}</b>` : px ? `<b class="ok-t">Próxima ${fmtDate(px).slice(0, 5)}</b>` : '<span>Sem horário marcado</span>'}<span>${uv ? 'Última ' + pacHa(uv) : 'Ainda não atendido'}</span></div>
       <div class="pac-li-s">${sd > 0 ? `<span class="pill warn">${brl(sd)}</span>` : ''}</div>${icon('right', 18)}</a>`;
   },
@@ -351,7 +351,7 @@ function pacAlertasHTML(p) {
   const chip = (nivel, rot, det) => `<a class="pac-chip ${nivel}" href="${link}">${nivel === 'err' ? icon('alert', 16, 2.2) : ''}<b>${rot}</b>${det ? `<span>${esc(det)}</span>` : ''}</a>`;
   let h = a.map(x => chip(x.nivel, x.rot, x.det)).join('');
   if (!an?.data) h += chip('pend', 'Anamnese não preenchida', 'alergias desconhecidas');
-  else { if (!an.r?.alergia?.v) h += chip('pend', 'Alergias', 'não informado'); else if (an.r.alergia.v === 'N') h += chip('bom', 'Nega alergias'); if (Anam.vencida(p)) h += chip('pend', 'Anamnese antiga', pacHa(an.data)); if (an.origem === 'paciente' && !an.revisadaEm) h += chip('pend', 'Anamnese do paciente', 'falta revisar'); }
+  else { if (!an.r?.alergia?.v) h += chip('pend', 'Alergias', 'não informado'); else if (an.r.alergia.v === 'N') h += chip('bom', 'Nega alergias'); const rev = an.origem === 'paciente' && !an.revisadaEm; if (Anam.vencida(p)) h += chip('pend', 'Anamnese antiga', pacHa(an.data) + (rev ? ', falta revisar' : '')); else if (rev) h += chip('pend', 'Anamnese do paciente', 'falta revisar'); }
   if (pacMenor(p)) h += `<a class="pac-chip info" href="javascript:void 0" onclick="App.editPatient('${p.id}')"><b>Menor de idade</b><span>${esc(p.responsavel ? 'resp. ' + p.responsavel : 'sem responsável informado')}</span></a>`;
   return `<div class="pac-chips" aria-label="Alertas clínicos">${h}</div>`;
 }
@@ -367,7 +367,7 @@ Pages.paciente = {
       <div class="pac-acoes">
         <button class="btn primary" onclick="App.editRecord('${id}')">${icon('edit', 18)}<span>Evoluir</span></button>
         <button class="btn" onclick="App.newAppt({pacienteId:'${id}'})">${icon('calendar', 18)}<span>Agendar</span></button>
-        ${p.celular ? `<button class="btn" onclick="Pacs.whats('${id}')">${icon('wa', 18)}<span>WhatsApp</span></button>` : ''}
+        ${p.celular ? `<button class="btn pac-wa" aria-label="WhatsApp" onclick="Pacs.whats('${id}')">${icon('wa', 18)}<span>WhatsApp</span></button>` : ''}
         <button class="btn icon" onclick="Pacs.mais('${id}')" aria-label="Mais opções">${icon('more')}</button></div></div>
     ${pacAlertasHTML(p)}
     <div class="pac-barra"><nav class="tabs pac-tabs" aria-label="Seções da ficha">${abas.map(([k, l, ic]) => `<a href="#/paciente/${id}/${k}" class="${tab === k ? 'on' : ''}" ${tab === k ? 'aria-current="page"' : ''}>${icon(ic, 17)}<span>${l}</span>${k === 'anamnese' && pend ? '<i class="pac-pt" title="Precisa de atenção"></i>' : ''}</a>`).join('')}</nav>
@@ -435,10 +435,10 @@ PT.resumo = p => {
     ${bloco(`#/paciente/${p.id}/agenda`, '', 'Última visita', at[0] ? pacHa(at[0].data) : 'Ainda não veio', at[0] ? `${fmtDate(at[0].data)} · ${esc(procNames(at[0].procedimentos) || 'consulta')}` : `cadastro em ${fmtDate(p.criadoEm) || '—'}`)}
     ${an ? bloco(`#/paciente/${p.id}/${an.tab}`, '', 'Em andamento', an.v, esc(an.s), '', an.pct !== undefined ? `<i class="pac-prog"><i style="width:${an.pct}%"></i></i>` : '') : bloco(`#/paciente/${p.id}/orcamentos`, '', 'Em andamento', 'Nada em aberto', 'Plano ou orçamento', 'vazio')}
     ${bloco(`#/paciente/${p.id}/financeiro`, '', 'Saldo a receber', brl(sd), venc > 0 ? `${brl(venc)} em atraso` : sd > 0 ? 'nada em atraso' : `${brl(pago)} já pagos`, venc > 0 ? 'ruim' : sd > 0 ? 'aten' : '')}</div>
-  <div class="pac-cols"><div class="card"><h3>${icon('history')} Histórico</h3><div id="pacLinha">${PacLinha.html(p)}</div></div>
+  <div class="pac-cols pac-res"><div class="card pac-hist"><h3>${icon('history')} Histórico</h3><div id="pacLinha">${PacLinha.html(p)}</div></div>
     <div class="grid" style="align-content:start">
       ${p.obs || p.prefs?.nota || p.prefs?.periodo?.length ? `<div class="card pac-nota">${p.obs ? `<div class="prewrap">${esc(p.obs)}</div>` : ''}${p.prefs?.nota ? `<div>${icon('heart', 15)} ${esc(p.prefs.nota)}</div>` : ''}${p.prefs?.periodo?.length ? `<div>${icon('clock', 15)} Prefere ${esc(p.prefs.periodo.join(', ').toLowerCase())}</div>` : ''}</div>` : ''}
-      ${meds.length ? `<div class="card"><h3>${icon('pacRemedio')} Medicamentos em uso</h3>${meds.map(m => `<div class="pac-med"><b>${esc(m.nome)}</b>${m.uso ? `<span>${esc(m.uso)}</span>` : ''}</div>`).join('')}<div class="tiny muted" style="margin-top:8px">Informado na anamnese de ${fmtDate(p.anamnese.data)}</div></div>` : ''}
+      ${meds.length ? `<div class="card pac-meds"><h3>${icon('pacRemedio')} Medicamentos em uso</h3>${meds.map(m => `<div class="pac-med"><b>${esc(m.nome)}</b>${m.uso ? `<span>${esc(m.uso)}</span>` : ''}</div>`).join('')}<div class="tiny muted" style="margin-top:8px">Informado na anamnese de ${fmtDate(p.anamnese.data)}</div></div>` : ''}
       <div class="card"><h3>${icon('refresh')} Retornos previstos</h3>${ret.length ? ret.slice(0, 5).map(r => `<div class="pac-ret"><div class="grow"><b>${esc(r.proc.nome)}</b><span>Último em ${fmtDate(r.ultima)}</span></div><span class="pill ${r.dias < 0 ? 'err' : r.dias <= 7 ? 'warn' : ''}">${r.dias < 0 ? 'passou ' + pacHa(r.prox) : pacHa(r.prox)}</span></div>`).join('') + (prox.length ? '' : `<button class="btn mt" style="width:100%" onclick="App.newAppt({pacienteId:'${p.id}'})">${icon('calendar', 18)} Agendar retorno</button>`) : '<div class="muted small">Nenhum retorno para os próximos 30 dias.</div>'}</div>
       <div class="card"><h3>${icon('camera')} <span class="grow">Fotos recentes</span><a class="btn sm ghost pac-alvo" href="#/paciente/${p.id}/fotos">Ver todas</a></h3><div id="pacFotos" class="pac-fotos"></div></div>
       <div class="card"><h3>${icon('user')} <span class="grow">Cadastro</span><button class="btn sm ghost pac-alvo" onclick="App.editPatient('${p.id}')">Editar</button></h3><dl class="kv">

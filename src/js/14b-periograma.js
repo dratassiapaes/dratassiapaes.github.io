@@ -67,7 +67,7 @@ const Perio = {
 
   /* ---- tela ---- */
   kpisHTML(ex, ref) {
-    const c = this.calc(ex), r = ref && this.calc(ref), k = (l, v, sub, a, b) => { const d = r && a !== null && b !== null ? a - b : null; return `<div class="pe-kpi"><span class="lbl">${l}</span><b>${v}</b><span class="sub">${sub}${d !== null ? ` · <span class="nowrap">${d > 0 ? '+' : d < 0 ? '−' : '='}${d ? this.f(Math.abs(d)) : ''} que antes</span>` : ''}</span></div>`; };
+    const c = this.calc(ex), r = ref && this.calc(ref), k = (l, v, sub, a, b) => { const d = r && a !== null && b !== null ? a - b : null; return `<div class="pe-kpi"><span class="lbl">${l}</span><b>${v}</b><span class="sub">${sub}${d !== null ? ` · <span class="nowrap">${d ? (d > 0 ? '+' : '−') + this.f(Math.abs(d)) + ' que antes' : 'igual ao anterior'}</span>` : ''}</span></div>`; };
     return k('Sangramento', this.f(c.psg, '%'), `${c.sg} de ${c.sitios} sítios`, c.psg, r?.psg) + k('Placa', this.f(c.ppl, '%'), `${c.pl} de ${c.sitios} sítios`, c.ppl, r?.ppl) + k('Sondagem média', this.f(c.mPS, ' mm'), `${c.med} sítios medidos`, c.mPS, r?.mPS) + k('NIC médio', this.f(c.mNIC, ' mm'), `${c.nic} sítios com margem`, c.mNIC, r?.mNIC) + k('4 mm ou mais', c.s4, `${c.s6} com 6 mm ou mais`, c.s4, r?.s4) + k('Dentes avaliados', c.dentes, `${(ex.aus || []).length} fora do exame`, null, null);
   },
   padHTML(ex) {
@@ -116,7 +116,7 @@ const Perio = {
   novo(pid) {
     const p = pac(pid), od = p.odontograma || {}, aus = [...Odo.teeth(false).sup, ...Odo.teeth(false).inf].filter(n => { const m = Odo.le(od[n]).marks; return (m.ausente && m.implante !== 'ok') || m.nirr || m.incluso || m.ponte === 'ok' && m.ausente; });
     UI.modal({ title: 'Novo exame periodontal', size: 'sm', body: `<div class="form">${F.input('Data do exame', 'data', todayISO(), { type: 'date' })}</div><p class="small muted">${aus.length ? `Dentes fora do exame, conforme o odontograma: ${aus.join(', ')}. Dá para mudar durante o exame.` : 'Os dentes marcados como ausentes no odontograma são pulados.'}</p>`,
-      actions: [{ label: 'Cancelar', cls: 'ghost' }, { label: 'Começar', cls: 'primary', onClick: m => { const f = F.read(m), ex = DB.put('perio', { pacienteId: pid, data: f.data || todayISO(), criadoEm: new Date().toISOString(), profissional: S().clinica.profissional || '', aus, d: {}, obs: '' }); this.abre(ex); refresh(); } }] });
+      actions: [{ label: 'Cancelar', cls: 'ghost' }, { label: 'Começar', cls: 'primary', onClick: m => { const f = F.read(m), ex = DB.put('perio', { pacienteId: pid, data: f.data || todayISO(), criadoEm: new Date().toISOString(), profissional: S().clinica.profissional || '', aus, d: {}, obs: '' }); this.abre(ex); refresh(); this.rola(); } }] });
   },
   abre(ex) { state.peId = ex.id; state.peMed = 'ps'; state.peUlt = null; state.peDez = state.peNeg = false; const s = this.sequencia(ex); const falta = s.find(([n, i]) => !this.tem(ex.d?.[n]?.ps?.[i])); state.peAberto = !!falta; [state.peN, state.peS] = falta || s[0] || [18, 0]; const ant = this.exames(ex.pacienteId).find(x => x.id !== ex.id && x.data <= ex.data); state.peRef = ant ? ant.id : ''; },
   async excluir() { const ex = this.ex(); if (ex && await UI.confirm(`Excluir o exame periodontal de <b>${fmtDate(ex.data)}</b>?`, { danger: true, ok: 'Excluir' })) { DB.del('perio', ex.id); state.peId = ''; refresh(); } },
@@ -152,6 +152,7 @@ PT.periograma = p => {
       <label class="fld"><span>O cursor avança</span><select onchange="Perio.ordem(this.value)"><option value="face">Pela arcada</option><option value="dente" ${S().perioOrdem === 'dente' ? 'selected' : ''}>Dente a dente</option></select></label><div class="grow"></div>
       <button class="btn icon" onclick="Perio.excluir()" aria-label="Excluir exame" title="Excluir exame">${icon('trash')}</button><button class="btn icon" onclick="Perio.imprimir()" aria-label="Imprimir periograma" title="Imprimir">${icon('print')}</button><button class="btn primary" onclick="Perio.novo('${p.id}')">${icon('plus', 18)} Novo exame</button></div>
     <div class="pe-kpis" id="peKpi">${Perio.kpisHTML(ex, ref)}</div>
+    <div class="small muted mb">Toque num dente para digitar as medidas.</div>
     <div id="peGraf" onclick="const c=event.target.closest('.pe-col');if(c){const n=+c.dataset.n,b=c.getBoundingClientRect(),cima=event.clientY<b.top+b.height/2;Perio.vai(n,Perio.ordX(n,Odo.isUp(n)===cima?0:3)[0])}"><div class="od-scroll" id="peSup">${Perio.arco(true, ex, ref, true)}</div><div class="od-scroll" id="peInf">${Perio.arco(false, ex, ref, true)}</div></div>
     ${Perio.leg(ref)}
     <div id="pePadBox">${Perio.padHTML(ex)}</div>

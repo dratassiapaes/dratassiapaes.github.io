@@ -376,11 +376,15 @@ const Stock = {
     const p = DB.get('products', prodId); if (!p || !qtd) return;
     p.lotes = p.lotes || [];
     let rest = qtd; const usados = [];
-    const ordem = [...p.lotes].sort((a, b) => (lote && a.lote === lote ? -1 : lote && b.lote === lote ? 1 : 0) || (a.validade || '9999').localeCompare(b.validade || '9999'));
+    // lote informado: baixa só dele. Sem lote: vence primeiro, sai primeiro, e o vencido nunca sai sozinho.
+    const vencido = l => !!l.validade && l.validade < data, val = (a, b) => (a.validade || '9999').localeCompare(b.validade || '9999');
+    const ordem = lote ? p.lotes.filter(l => l.lote === lote).sort((a, b) => vencido(a) - vencido(b) || val(a, b)) : p.lotes.filter(l => !vencido(l)).sort(val);
+    const usouVencido = lote && ordem.length > 0 && ordem.every(vencido);
     for (const l of ordem) { if (rest <= 0) break; if (l.qtd <= 0) continue; const t = Math.min(l.qtd, rest); l.qtd = +(l.qtd - t).toFixed(3); rest = +(rest - t).toFixed(3); usados.push(l.lote || 's/ lote'); }
     if (rest > 0) { const l = p.lotes.find(x => !x.lote) || (p.lotes.push({ lote: '', validade: '', qtd: 0 }), p.lotes[p.lotes.length - 1]); l.qtd = +(l.qtd - rest).toFixed(3); }
     p.lotes = p.lotes.filter(l => l.qtd !== 0 || !l.lote);
     DB.put('products', p);
-    DB.put('stockMoves', { tipo: 'saida', produtoId: prodId, qtd, lote: lote || usados.join(', '), data, motivo, pacienteId, ref });
+    DB.put('stockMoves', { tipo: 'saida', produtoId: prodId, qtd, lote: lote || usados.join(', '), data, motivo, pacienteId, ref, ...(usouVencido ? { vencido: true } : {}) });
+    if (usouVencido) UI.toast(`Atenção: o lote ${lote} de ${p.nome} estava vencido em ${fmtDate(data)}`, 'err');
   },
 };

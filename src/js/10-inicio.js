@@ -96,6 +96,8 @@ const Ini = {
     add('orc', 'file', 'Orçamentos sem resposta há 7 dias ou mais', DB.all('budgets').filter(b => b.status === 'Em aberto' && b.data && b.data <= addDays(t, -7)).sort((a, b) => b.data.localeCompare(a.data)),
       b => it(`App.editBudget('${b.id}')`, esc(pacNome(b.pacienteId)), `${this.v(Orc.total(b))} · enviado há ${diffDays(b.data, t)} dias`, btn('wa', `Orc.wa('${b.id}')`, 'Reenviar no WhatsApp', 'wa')), 'orcamentos');
     add('pacotes', 'refresh', 'Pacotes de sessões vencendo', Pacotes.alertas(), k => it(`location.hash='#/paciente/${k.pacienteId}/pacotes'`, esc(pacNome(k.pacienteId)), esc(Pacotes.nome(k)) + (k.validade ? ' · validade ' + fmtDate(k.validade) : ''), ''), 'pacientes', 'warn');
+    add('labs', 'flask', 'Laboratório atrasado', DB.all('labs').filter(Lab.atrasado), l => it("location.hash='#/laboratorio'", esc(pacNome(l.pacienteId)), `${esc(l.tipo || 'Trabalho')} · previsto para ${fmtDate(l.previsao)}`, ''), 'laboratorio', 'warn');
+    const bio = Ester.alertas().bio; add('ester', 'shield', 'Teste biológico sem registro', bio, b => it("location.hash='#/esterilizacao'", esc(b.e.nome || 'Autoclave'), b.dias == null ? 'Nenhum teste registrado' : `Último há ${b.dias} dias`, ''), 'esterilizacao', 'warn');
     add('estoque', 'box', 'Estoque pedindo atenção', DB.all('products').filter(p => Est.st(p) !== 'ok'),
       p => it(`App.editProduct('${p.id}')`, esc(p.nome), `Saldo ${numBR(Stock.saldo(p))} ${esc(p.unidade || '')}${Stock.proxValidade(p) ? ' · validade ' + fmtDate(Stock.proxValidade(p)) : ''}`, btn('plus', `App.stockIn('${p.id}')`, 'Registrar entrada')), 'estoque');
     return g;

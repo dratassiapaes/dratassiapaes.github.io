@@ -46,7 +46,9 @@ const CfgTelas = {
       <div class="form mt">${l.map(([k, t]) => F.textarea(t, 'msgs.' + k, s.msgs[k], { rows: 4 })).join('')}</div></div>`;
   },
   documentos() {
-    return `<div class="card"><h3><span class="grow">Modelos</span><button class="btn" onclick="App.editTpl()">${icon('plus', 16)} Novo</button></h3><div class="list">${S().docs.map(d => `<button type="button" class="li cfg-bt" onclick="App.editTpl(${js(d.id)})">${icon('file', 20)}<span class="grow"><span class="t">${esc(d.titulo)}</span><span class="s">${esc(d.tipo)}</span></span>${icon('right', 16)}</button>`).join('')}</div>
+    const docs = S().docs, c = S().clinica, linha = d => `<button type="button" class="li cfg-bt" onclick="App.editTpl(${js(d.id)})">${icon('file', 20)}<span class="grow"><span class="t">${esc(d.titulo)}</span><span class="s">${esc(d.tipo)}</span></span>${icon('right', 16)}</button>`;
+    return `<div class="card" id="cfgDocClinica" data-auto><h3>Dados que saem nos documentos</h3><div class="form">${F.input('CPF ou CNPJ da clínica', 'clinica.documento', c.documento, { col: 'c6' })}${F.input('CRO / registro', 'clinica.cro', c.cro, { col: 'c6', ph: 'CRO-PA 00000' })}</div><p class="small muted">Contratos e recibos usam estes dados. Os demais ficam em <a href="#/config/clinica">Clínica</a>.</p></div>
+      <div class="card"><h3><span class="grow">Modelos</span><button class="btn" onclick="App.editTpl()">${icon('plus', 16)} Novo</button></h3>${DOC_GRUPOS.map((g, i) => { const l = docs.filter(d => (DOC_GRUPOS[d.grupo ?? 7] ? d.grupo ?? 7 : 7) === i); return l.length ? `<div class="sec-t">${esc(g)}</div><div class="list">${l.map(linha).join('')}</div>` : ''; }).join('')}
       <button class="btn ghost mt" onclick="App.resetTpls()">Restaurar modelos padrão</button></div>`;
   },
   conta() {

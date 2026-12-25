@@ -581,7 +581,7 @@ App.addProdRow = (m, r = {}) => {
   const sel = $('select', d), lot = $('[name=pr_lote]', d);
   const dl = document.createElement('datalist'); dl.id = lot.getAttribute('list'); d.appendChild(dl);
   let auto = ''; // lote preenchido sozinho: troca junto com o produto
-  sel.onchange = () => { const p = DB.get('products', sel.value); dl.innerHTML = (p?.lotes || []).filter(l => l.qtd > 0 && l.lote).map(l => `<option value="${esc(l.lote)}">${esc(l.lote)} · val ${fmtDate(l.validade)} · ${numBR(l.qtd)}</option>`).join(''); const l1 = (p?.lotes || []).filter(l => l.qtd > 0).sort((a, b) => (a.validade || '9').localeCompare(b.validade || '9'))[0]; if (!lot.value || lot.value === auto) lot.value = auto = l1?.lote || ''; };
+  sel.onchange = () => { const p = DB.get('products', sel.value); dl.innerHTML = (p?.lotes || []).filter(l => l.qtd > 0 && l.lote).map(l => `<option value="${esc(l.lote)}">${esc(l.lote)} · ${l.validade && l.validade < todayISO() ? 'VENCIDO em' : 'val'} ${fmtDate(l.validade)} · ${numBR(l.qtd)}</option>`).join(''); const l1 = (p?.lotes || []).filter(l => l.qtd > 0 && !(l.validade && l.validade < todayISO())).sort((a, b) => (a.validade || '9').localeCompare(b.validade || '9'))[0]; if (!lot.value || lot.value === auto) lot.value = auto = l1?.lote || ''; };
   if (r.produtoId) sel.onchange();
   box.appendChild(d);
 };
