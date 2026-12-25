@@ -50,7 +50,7 @@ async function ipad() {
   await p.click('.ini-hero .btn[aria-label=WhatsApp]'); ok((await p.evaluate(() => (window.__opened || []).pop() || '')).includes('wa.me'), 'WhatsApp do próximo paciente');
   await p.click('.ini-hero .btn.gold'); await p.waitForTimeout(400);
   ok(await p.evaluate(id => DB.get('appointments', id).status === 'Em atendimento' && location.hash.includes(DB.get('appointments', id).pacienteId), id), 'iniciar atendimento grava e abre a ficha');
-  await t.ir('inicio'); ok((await p.textContent('.ini-hero')).includes('Concluir atendimento'), 'central passa a oferecer concluir');
+  await t.ir('inicio'); ok((await p.textContent('.ini-hero')).includes('Finalizar atendimento'), 'central passa a oferecer finalizar');
   await p.click('text=Definir meta'); await p.fill('.modal [name=meta]', '50000'); await foto(p, 'meta'); await p.click('.modal-f .primary'); await p.waitForTimeout(200);
   ok(await p.evaluate(() => S().metaMensal === 50000) && await p.$('.ini-bar'), 'meta mensal grava e mostra progresso');
   const am = await p.evaluate(() => { const x = DB.put('appointments', { pacienteId: DB.all('patients')[1].id, data: addDays(todayISO(), 1), hora: '07:15', duracao: 30, procedimentos: [], status: 'Agendado' }); state.iniAb = { confirmar: true }; render(); return x.id; });

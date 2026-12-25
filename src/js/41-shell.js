@@ -68,7 +68,7 @@ const Busca = {
   listar(txt) {
     const q = norm(txt).trim(), dq = digits(txt), t = todayISO(), gs = [], ps = q.split(/\s+/), bate = s => { const n = norm(s); return ps.every(w => n.includes(w)); };
     const vai = h => () => { location.hash = '#/' + h; };
-    const pI = p => ({ av: avatarHTML(p), b: esc(p.nome), s: esc([p.celular, p.ativo === false ? 'inativo' : ''].filter(Boolean).join(' · ') || 'Sem celular'), f: vai('paciente/' + p.id) });
+    const pI = p => ({ av: avatarHTML(p), b: esc(p.nome), s: esc([p.celular, p.ativo === false ? 'arquivado' : ''].filter(Boolean).join(' · ') || 'Sem celular'), f: vai('paciente/' + p.id) });
     const aI = ([l, ic, f]) => ({ ic, b: (/^(Receita|Despesa)$/.test(l) ? 'Nova ' : 'Novo ') + l.toLowerCase(), f });
     if (!q) {
       const vis = new Set(), hoje = DB.all('appointments').filter(a => a.data === t && !a.bloqueio && a.status !== 'Cancelado').sort((a, b) => a.hora.localeCompare(b.hora)).map(a => pac(a.pacienteId)).filter(p => p && !vis.has(p.id) && vis.add(p.id));

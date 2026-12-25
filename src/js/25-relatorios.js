@@ -34,7 +34,7 @@ const Rel = {
     const add = (o, k, v) => { o[k] = relR((o[k] || 0) + v); };
     /* dinheiro */
     const rec = tr.filter(x => x.tipo === 'receita' && inP(x.pagoEm)), desp = tr.filter(x => x.tipo === 'despesa' && inP(x.pagoEm)), arec = tr.filter(x => x.tipo === 'receita' && !x.pagoEm && inP(x.vencimento));
-    r.recebido = relR(sum(rec, 'valor')); r.aReceber = relR(sum(arec, 'valor')); r.faturamento = relR(r.recebido + r.aReceber); r.vencido = relR(sum(arec.filter(x => x.vencimento < t), 'valor')); r.despesas = relR(sum(desp, 'valor')); r.resultado = relR(r.recebido - r.despesas); r.margem = r.recebido ? r.resultado / r.recebido * 100 : null;
+    r.recebido = relR(sum(rec, 'valor')); r.aReceber = relR(sum(arec, 'valor')); r.faturamento = relR(r.recebido + r.aReceber); r.vencido = relR(sum(arec.filter(x => x.vencimento < t), 'valor')); r.despesas = relR(sum(desp, 'valor')); r.taxas = relR(sum(rec.map(x => Fin.valorTaxa(x)))); r.resultado = relR(r.recebido - r.taxas - r.despesas); r.margem = r.recebido ? r.resultado / r.recebido * 100 : null;
     r.formas = {}; rec.forEach(x => add(r.formas, x.forma || 'Outro', +x.valor || 0)); r.despCat = {}; desp.forEach(x => add(r.despCat, x.categoria || 'Outros', +x.valor || 0));
     r.top = {}; rec.forEach(x => { if (x.pacienteId) add(r.top, x.pacienteId, +x.valor || 0); });
     r.porDia = {}; rec.forEach(x => add(r.porDia, x.pagoEm, +x.valor || 0));
@@ -60,7 +60,7 @@ const Rel = {
     return r;
   },
   /* 12 meses até o mês informado: entrou x saiu */
-  meses(ym) { const l = []; for (let i = 11; i >= 0; i--) l.push({ m: addMonths(ym + '-01', -i).slice(0, 7), r: 0, d: 0 }); const ix = Object.fromEntries(l.map(x => [x.m, x])); DB.all('transactions').forEach(x => { const o = x.pagoEm && ix[x.pagoEm.slice(0, 7)]; if (o) o[x.tipo === 'receita' ? 'r' : 'd'] += +x.valor || 0; }); return l; },
+  meses(ym) { const l = []; for (let i = 11; i >= 0; i--) l.push({ m: addMonths(ym + '-01', -i).slice(0, 7), r: 0, d: 0, t: 0 }); const ix = Object.fromEntries(l.map(x => [x.m, x])); DB.all('transactions').forEach(x => { const o = x.pagoEm && ix[x.pagoEm.slice(0, 7)]; if (o) { o[x.tipo === 'receita' ? 'r' : 'd'] += +x.valor || 0; o.t += Fin.valorTaxa(x); } }); return l; },
   /* metas do mês da data final */
   metas(ate) {
     const de = ate.slice(0, 8) + '01', fim = this.fimMes(ate), t = todayISO(), r = this.calc(de, fim), g = S().metas ?? {}, dias = (S().agenda.dias || []).map(Number);
@@ -81,7 +81,7 @@ const REL_KPI = {
     ['recebido', 'Recebido', relBrl, 1, '%', 'Soma das receitas com data de pagamento dentro do período, antes das taxas de cartão.', r => [['Recebido', brl(r.recebido)]]],
     ['aReceber', 'A receber', relBrl, 0, '%', 'Receitas ainda não pagas com vencimento dentro do período. Vencido é a parte cuja data já passou.', r => [['Total em aberto', brl(r.aReceber)], ['Já vencido', brl(r.vencido)]]],
     ['despesas', 'Despesas', relBrl, -1, '%', 'Soma das despesas com data de pagamento dentro do período.', r => [['Despesas pagas', brl(r.despesas)]]],
-    ['resultado', 'Resultado', relBrl, 1, '%', 'Recebido menos despesas pagas no período. A margem é o resultado dividido pelo recebido.', r => [['Recebido', brl(r.recebido)], ['Despesas', brl(r.despesas)], ['Margem', relPct(r.margem)]]],
+    ['resultado', 'Sobrou', relBrl, 1, '%', 'Recebido menos as taxas de cartão e as despesas pagas no período. A margem é o que sobrou dividido pelo recebido.', r => [['Recebido', brl(r.recebido)], ['Taxas de cartão', brl(r.taxas)], ['Despesas', brl(r.despesas)], ['Margem', relPct(r.margem)]]],
     ['ticket', 'Ticket médio', relBrl, 1, '%', 'Recebido no período dividido pelo número de pacientes diferentes atendidos no período.', r => [['Recebido', brl(r.recebido)], ['Pacientes atendidos', r.pacientes]]],
   ],
   Agenda: [
@@ -124,7 +124,7 @@ const RelUI = {
     return `<svg viewBox="0 0 ${W} ${T + H + 26}" class="rel-lin" data-n="${n}" data-l="${L + P}" data-w="${W - L - 2 * P}" data-t="${W}" tabindex="0" role="img" aria-label="Recebido acumulado no período comparado ao anterior">${this.eixo(mx, W, L, T, H)}${li(x2, 'rel-l0')}${li(y1, 'rel-l1')}<circle class="rel-p1" cx="${X(u)}" cy="${Y(y1[u])}" r="5"/><line class="rel-cur" y1="${T}" y2="${T + H}" x1="-9" x2="-9"/>${[0, Math.floor((n - 1) / 2), n - 1].filter((v, i, l) => l.indexOf(v) === i).map((i, j) => `<text x="${X(i)}" y="${T + H + 18}" text-anchor="${j === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${n > 45 ? fmtDate(addDays(r.de, i)).slice(0, 5) : `dia ${i + 1}`}</text>`).join('')}</svg>`;
   },
   lerLinha(i) { const { r, a } = this.dados, x = this.acum(r), y = this.acum(a), d = addDays(r.de, i); return `Até ${fmtDate(d).slice(0, 5)}: <b>${d > todayISO() || x[i] === undefined ? '—' : brl(x[i])}</b><span>anterior ${y[i] === undefined ? '—' : brl(y[i])}</span>`; },
-  lerMes(x) { return `${MES_C[+x.m.slice(5) - 1]}/${x.m.slice(2, 4)}: entrou <b>${brl(x.r)}</b><span>saiu ${brl(x.d)}, sobrou ${brl(x.r - x.d)}</span>`; },
+  lerMes(x) { return `${MES_C[+x.m.slice(5) - 1]}/${x.m.slice(2, 4)}: entrou <b>${brl(x.r)}</b><span>saiu ${brl(x.d)}, sobrou ${brl(x.r - x.t - x.d)}</span>`; },
   pico(r) {
     const c = S().agenda, dias = [1, 2, 3, 4, 5, 6, 0].filter(d => (c.dias || []).map(Number).includes(d) || Object.keys(r.pico).some(k => +k.split('-')[0] === d)), hs = Object.keys(r.pico).map(k => +k.split('-')[1]); let a = Math.floor(hm2min(c.inicio) / 60), b = Math.ceil(hm2min(c.fim) / 60) - 1; if (hs.length) { a = Math.min(a, ...hs); b = Math.max(b, ...hs); }
     const mx = Math.max(1, ...Object.values(r.pico)); let h = `<table class="rel-pico"><thead><tr><th></th>${dias.map(d => `<th>${DIAS_C[d]}</th>`).join('')}</tr></thead><tbody>`;
@@ -165,7 +165,7 @@ Pages.relatorios = {
     ${av.length ? `<h2 class="rel-h">O que merece atenção</h2><div class="card rel-av">${av.map(([ic, t, h]) => `<${h ? `a href="${h}"` : 'div'}>${icon(ic, 20)}<span>${t}</span>${h ? icon('right', 17) : ''}</${h ? 'a' : 'div'}>`).join('')}</div>` : ''}
     <div class="grid g2 mt">
       <div class="card"><h3>Recebido acumulado</h3>${leg('Este período', 'Anterior', 'lin')}<div class="rel-ler" data-ler aria-live="polite">${RelUI.lerLinha(Math.max(0, Math.min(n - 1, diffDays(de, todayISO()))))}</div><div data-g="lin">${RelUI.linhas(r, a)}</div>${RelUI.tabela(['Dia', 'Recebido no dia', 'Acumulado'], (() => { let s = 0; return Object.keys(r.porDia).sort().map(d => { s = relR(s + r.porDia[d]); return [fmtDate(d), brl(r.porDia[d]), brl(s)]; }); })())}</div>
-      <div class="card"><h3>Entrou e saiu, 12 meses</h3>${leg('Recebido', 'Despesas')}<div class="rel-ler" data-ler aria-live="polite">${RelUI.lerMes(ms[11])}</div><div data-g="mes">${RelUI.colunas(ms)}</div>${RelUI.tabela(['Mês', 'Recebido', 'Despesas', 'Resultado'], ms.map(x => [`${MES_C[+x.m.slice(5) - 1]}/${x.m.slice(0, 4)}`, brl(x.r), brl(x.d), brl(x.r - x.d)]))}</div>
+      <div class="card"><h3>Entrou e saiu, 12 meses</h3>${leg('Recebido', 'Despesas')}<div class="rel-ler" data-ler aria-live="polite">${RelUI.lerMes(ms[11])}</div><div data-g="mes">${RelUI.colunas(ms)}</div>${RelUI.tabela(['Mês', 'Recebido', 'Taxas', 'Despesas', 'Sobrou'], ms.map(x => [`${MES_C[+x.m.slice(5) - 1]}/${x.m.slice(0, 4)}`, brl(x.r), brl(x.t), brl(x.d), brl(x.r - x.t - x.d)]))}</div>
     </div>
     <div class="card mt"><div class="rel-ph"><h3>Procedimentos</h3><div class="seg">${[['n', 'Mais feitos'], ['lucro', 'Mais lucrativos'], ['hora', 'Rendem mais por hora']].map(([k, l]) => `<button class="${o === k ? 'on' : ''}" onclick="state.relOrd='${k}';refresh()">${l}</button>`).join('')}</div></div>
       ${ps.length ? `<div class="rel-ps">${ps.slice(0, 10).map(p => `<div><div class="rel-pn"><b>${esc(p.nome)}</b><div><i style="width:${Math.max(0, (p[o] || 0) / mxp * 100)}%"></i></div></div><dl><div><dt>Qtd</dt><dd>${p.n}</dd></div><div><dt>Valor</dt><dd>${relBrl(p.valor)}</dd></div><div><dt>Lucro</dt><dd>${relBrl(p.lucro)}</dd></div><div><dt>Por hora</dt><dd>${relBrl(p.hora)}</dd></div></dl></div>`).join('')}</div>` : empty('Nenhum atendimento concluído no período.', 'sparkles')}

@@ -534,6 +534,27 @@ App.newBlock = (a = null) => {
 /* ---------- finalizar atendimento ---------- */
 // o que já foi gravado para este agendamento (evita receita e baixa de estoque em dobro)
 const agRegistros = id => ({ recs: DB.all('records').filter(r => r.agendamentoId === id), trs: DB.all('transactions').filter(x => x.agendamentoId === id && x.tipo === 'receita') });
+// itens de orçamento aprovado e já lançado no financeiro que cobrem os procedimentos deste atendimento
+const agCoberto = a => {
+  const pr = a.procedimentos || [], ags = DB.all('appointments').filter(x => x.pacienteId === a.pacienteId && x.id !== a.id && x.status === 'Atendido');
+  for (const b of DB.all('budgets')) {
+    if (b.pacienteId !== a.pacienteId || !['Aprovado', 'Em tratamento', 'Concluído'].includes(b.status) || !Orc.parcelas(b.id).some(x => x.tipo === 'receita')) continue;
+    const procs = pr.filter(i => { const n = sum((b.itens || []).filter(z => z.procId === i).map(z => (+z.qtd || 1) * (+z.sessoes || 1))); return n > ags.filter(x => x.data >= (b.aprovadoEm || b.data || '') && (x.procedimentos || []).includes(i)).length; });
+    if (procs.length) return { b, procs };
+  }
+  return { b: null, procs: [] };
+};
+// pacote que este atendimento consome: o ligado ao agendamento ou outro válido do mesmo procedimento
+const agPacote = a => {
+  const usou = k => (k.consumos || []).some(u => u.agendamentoId === a.id), l = Pacotes.de(a.pacienteId); if (l.some(usou)) return null;
+  const k = l.find(k => k.id === a.pacoteId); if (k) return !k.cancelado && Pacotes.saldo(k) ? k : null;
+  return l.find(k => (a.procedimentos || []).includes(k.procId) && ['ativo', 'vencendo'].includes(Pacotes.st(k)[0])) || null;
+};
+// o que já saiu do estoque para o paciente no mesmo dia, fora deste atendimento (mapa facial e outras evoluções)
+const agBaixado = (a, recs) => {
+  const doDia = c => DB.all(c).filter(x => x.pacienteId === a.pacienteId && x.data === a.data);
+  return [...doDia('facemaps').flatMap(f => Face.baixasDe(f).map(b => ({ ...b, nome: DB.get('products', b.produtoId)?.nome || b.nome, onde: 'mapa facial' }))), ...doDia('records').filter(r => !recs.some(x => x.id === r.id) && !r.anulado).flatMap(r => (r.produtos || []).map(b => ({ ...b, onde: 'evolução' })))];
+};
 App.agRetorno = (id, dias) => {
   const a = DB.get('appointments', id); if (!a) return; const pr = (a.procedimentos || []).map(proc).filter(x => +x?.retornoDias).sort((x, y) => x.retornoDias - y.retornoDias)[0]; dias = +dias || +pr?.retornoDias || 15;
   const alvo = addDays(a.data, dias), dur = 30, v = Agenda.livres({ de: alvo, dur, max: 1 })[0] || { data: alvo < todayISO() ? todayISO() : alvo };
@@ -543,6 +564,7 @@ App.finishAppt = id => {
   const a = DB.get('appointments', id); if (!a) return; const p = pac(a.pacienteId), t = todayISO(), pr = a.procedimentos || [], nomes = procNames(pr);
   const ja = agRegistros(id), temE = ja.recs.length > 0, temP = ja.trs.length > 0, dev = saldoDevedor(a.pacienteId) - sum(ja.trs.filter(x => !x.pagoEm), 'valor');
   const formas = S().formas.map(f => f.nome), hoje = a.data === t, rd = [...new Set(pr.map(i => +proc(i)?.retornoDias).filter(Boolean))], ops = [...new Set([7, 15, 30, ...rd])].sort((x, y) => x - y);
+  const orc = agCoberto(a), falta = pr.filter(i => !orc.procs.includes(i)), pk = agPacote(a), usado = agBaixado(a, ja.recs), cobre = !!pk || (orc.b && !falta.length), valor = orc.b && falta.length && falta.length < pr.length ? sum(falta.map(i => +proc(i)?.preco || 0)) : a.valor;
   const m = UI.modal({
     title: 'Finalizar atendimento', size: 'lg',
     body: `${alergiaAlerta(p)}<div class="agx-fim-h">${avatarHTML(p)}<div class="grow"><b>${esc(p?.nome || '—')}</b><div class="small muted">${fmtDate(a.data)} às ${a.hora} · ${esc(nomes || 'Atendimento')}</div></div><div class="agx-hf">${F.input('Início', 'hIni', Agenda.hm(a.inicioEm) || (hoje ? a.hora : ''), { type: 'time' })}${F.input('Fim', 'hFim', Agenda.hm(a.fimEm) || (hoje ? min2hm(Agenda.minAgora()) : ''), { type: 'time' })}</div></div>
@@ -550,12 +572,13 @@ App.finishAppt = id => {
     <div class="agx-bloco">${temE ? `<div class="agx-ja">${icon('check', 18)} <span>Evolução já registrada no prontuário${ja.recs.some(r => (r.produtos || []).length) ? ', com baixa de estoque: ' + esc(ja.recs.flatMap(r => r.produtos || []).map(x => `${x.nome} (${numBR(x.qtd)})`).join(', ')) : ''}.</span></div>` : ''}
       ${F.check(temE ? '<b>Acrescentar outra evolução</b>' : '<b>Registrar evolução no prontuário</b>', 'regEvol', !temE)}
       <div class="form" data-evol>${F.textarea('O que foi feito', 'descricao', temE ? '' : (nomes ? nomes + ' realizado. ' : '') + 'Paciente orientado(a) quanto aos cuidados pós-procedimento.', { rows: 3 })}${F.input('Dente / região', 'regiao', '', { col: 'c6', ph: 'Ex.: 11, 21 · glabela · lábios' })}${F.input('Profissional', 'profissional', S().clinica.profissional, { col: 'c6' })}</div></div>
-    <div class="agx-bloco"><div class="agx-lin"><b>Produtos usados</b><button type="button" class="btn sm" onclick="App.addProdRow(this.closest('.modal'))">${icon('plus', 16)} Adicionar produto</button></div><div class="small muted">${temE ? 'Inclua só o que ainda não foi baixado.' : 'A baixa no estoque é feita ao concluir.'}</div><div id="prodRows"></div></div>
+    <div class="agx-bloco"><div class="agx-lin"><b>Produtos usados</b><button type="button" class="btn sm" onclick="App.addProdRow(this.closest('.modal'))">${icon('plus', 16)} Adicionar produto</button></div><div class="small muted">${temE ? 'Inclua só o que ainda não foi baixado.' : 'A baixa no estoque é feita ao finalizar.'}</div>${usado.length ? `<div class="agx-ja">${icon('check', 18)} <span>Já saiu do estoque para este paciente nesta data: ${usado.map(x => `${esc(x.nome || 'Produto')} (${numBR(x.qtd)}${x.lote ? ', lote ' + esc(x.lote) : ''}, ${x.onde})`).join('; ')}. Não inclua de novo.</span></div>` : ''}<div id="prodRows"></div></div>
+    ${pk ? `<div class="agx-bloco">${F.check(`<b>Descontar 1 sessão do pacote</b> ${esc(Pacotes.nome(pk))} (${Pacotes.saldo(pk) === 1 ? 'resta 1' : 'restam ' + Pacotes.saldo(pk)} de ${pk.sessoes})`, 'usaPacote', true)}</div>` : ''}
     <div class="agx-bloco">${temP ? `<div class="agx-ja">${icon('check', 18)} <span>Cobrança já lançada: ${brl(sum(ja.trs, 'valor'))}${ja.trs.every(x => x.pagoEm) ? ' (paga)' : ''}.</span></div>` : ''}
-      ${F.check(temP ? '<b>Lançar outra cobrança</b>' : '<b>Lançar pagamento no financeiro</b>', 'regPag', !temP && +a.valor > 0)}${dev > 0 ? `<div class="small warn-t">Este paciente já tem ${brl(dev)} em aberto. Se este atendimento faz parte de um orçamento cobrado, não lance de novo.</div>` : ''}
-      <div class="form" data-pag>${F.money('Valor (R$)', 'valor', temP ? '' : a.valor || '', { col: 'c4' })}${F.select('Forma de pagamento', 'forma', formas, formas.includes('Pix') ? 'Pix' : formas[0], { col: 'c4' })}${F.select('Situação', 'pago', [['1', 'Pago agora'], ['0', 'A receber']], '1', { col: 'c4' })}${F.input('Parcelas', 'parcelas', 1, { type: 'number', col: 'c4', attrs: 'min="1" max="24" inputmode="numeric"' })}${F.input('1º vencimento', 'venc', t, { type: 'date', col: 'c4' })}</div></div>
+      ${F.check(temP ? '<b>Lançar outra cobrança</b>' : '<b>Lançar pagamento no financeiro</b>', 'regPag', !temP && !cobre && +valor > 0)}${orc.b ? `<div class="small warn-t">${falta.length && falta.length < pr.length ? `Parte deste atendimento (${esc(procNames(orc.procs))})` : 'Este tratamento'} já foi cobrado no orçamento aprovado${orc.b.aprovadoEm ? ' em ' + fmtDate(orc.b.aprovadoEm) : ''} (${brl(Orc.total(orc.b))}). Lance aqui só o que for cobrado à parte.</div>` : pk ? '<div class="small muted">A sessão faz parte do pacote. Lance aqui só o que for cobrado à parte.</div>' : dev > 0 ? `<div class="small warn-t">Este paciente já tem ${brl(dev)} em aberto. Se este atendimento faz parte de um orçamento cobrado, não lance de novo.</div>` : ''}
+      <div class="form" data-pag>${F.money('Valor (R$)', 'valor', temP ? '' : valor || '', { col: 'c4' })}${F.select('Forma de pagamento', 'forma', formas, formas.includes('Pix') ? 'Pix' : formas[0], { col: 'c4' })}${F.select('Situação', 'pago', [['1', 'Pago agora'], ['0', 'A receber']], '1', { col: 'c4' })}${F.input('Parcelas', 'parcelas', 1, { type: 'number', col: 'c4', attrs: 'min="1" max="24" inputmode="numeric"' })}${F.input('1º vencimento', 'venc', t, { type: 'date', col: 'c4' })}</div></div>
     <div class="agx-bloco"><b>Agendar o retorno</b><div class="chips agx-ret">${[['', 'Agora não'], ...ops.map(n => [n, `${n} dias${rd.includes(n) ? ' (do cadastro)' : ''}`])].map(([v, l]) => `<label class="chip"><input type="radio" name="retorno" value="${v}" ${v === '' ? 'checked' : ''}>${l}</label>`).join('')}</div></div>`,
-    actions: [{ label: 'Cancelar', cls: 'ghost' }, { label: 'Concluir atendimento', cls: 'primary', icon: 'check', onClick: () => {
+    actions: [{ label: 'Cancelar', cls: 'ghost' }, { label: 'Finalizar atendimento', cls: 'primary', icon: 'check', onClick: () => {
       if (m._feito) return; const f = F.read(m), produtos = App.readProdRows(m);
       if (f.regEvol && !String(f.descricao || '').trim()) { UI.toast('Descreva o que foi feito ou desmarque a evolução', 'err'); return false; }
       if (f.regPag && !(f.valor > 0)) { UI.toast('Informe o valor ou desmarque o pagamento', 'err'); return false; }
@@ -563,11 +586,16 @@ App.finishAppt = id => {
       const at = Agenda.gravar(id, { status: 'Atendido', inicioEm: i ? i.toISOString() : undefined, fimEm: e ? e.toISOString() : undefined });
       let ref = at.id;
       if (f.regEvol) ref = DB.put('records', { pacienteId: a.pacienteId, data: a.data, procedimentoId: pr[0] || '', procedimentos: pr, regiao: f.regiao, descricao: f.descricao, profissional: f.profissional, produtos, agendamentoId: a.id }).id;
-      else if (produtos.length && temE && !ja.recs[0].assinatura) { const r = clone(ja.recs[0]); r.produtos = [...(r.produtos || []), ...produtos]; DB.put('records', r); ref = r.id; }
+      else if (produtos.length && temE) {
+        const r = clone(ja.recs[0]); ref = r.id; // evolução já assinada não muda: os produtos entram como adendo, com lote
+        if (Pront.trancado(r)) (r.adendos = r.adendos || []).push({ id: 'ad' + uid(), em: new Date().toISOString(), autor: f.profissional || Pront.autor(), texto: 'Produtos usados no atendimento: ' + Pront.produtosTxt({ produtos }) }); else r.produtos = [...(r.produtos || []), ...produtos];
+        DB.put('records', r);
+      }
+      if (f.usaPacote) { const k = clone(DB.get('packages', pk.id)); if (Pacotes.saldo(k) && !(k.consumos || []).some(u => u.agendamentoId === id)) { (k.consumos = k.consumos || []).push({ id: uid(), data: a.data, obs: '', em: new Date().toISOString(), agendamentoId: id }); DB.put('packages', k); } }
       produtos.forEach(x => Stock.saida(x.produtoId, { qtd: x.qtd, lote: x.lote, pacienteId: a.pacienteId, motivo: 'Uso em atendimento', ref, data: a.data }));
       if (f.regPag) Fin.lancarParcelas({ tipo: 'receita', descricao: nomes || 'Atendimento', categoria: 'Procedimentos', valor: f.valor, forma: f.forma, pacienteId: a.pacienteId, parcelas: Math.max(1, +f.parcelas || 1), venc: f.venc || t, pagoPrimeira: f.pago === '1', agendamentoId: a.id });
       refresh(); const pg = agRegistros(id).trs.find(x => x.pagoEm);
-      Agenda.barra('Atendimento concluído', [...(pg && App.reciboTrans ? [{ l: 'Recibo', ic: 'print', fn: () => App.reciboTrans(pg.id) }] : []), ...(f.retorno ? [] : [{ l: 'Agendar retorno', ic: 'calendar', fn: () => App.agRetorno(id) }])]);
+      Agenda.barra('Atendimento finalizado', [...(pg && App.reciboTrans ? [{ l: 'Recibo', ic: 'print', fn: () => App.reciboTrans(pg.id) }] : []), ...(f.retorno ? [] : [{ l: 'Agendar retorno', ic: 'calendar', fn: () => App.agRetorno(id) }])]);
       if (f.retorno) App.agRetorno(id, f.retorno);
     } }],
   });

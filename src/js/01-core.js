@@ -70,7 +70,9 @@ function downloadFile(name, content, type = 'application/json') {
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 }
-function toCSV(rows) { return '﻿' + rows.map(r => r.map(v => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(';')).join('\n'); }
+// texto que o Excel leria como fórmula (=, +, -, @) ganha um apóstrofo; número puro passa como está
+const csvSeguro = v => { const s = String(v ?? ''); return typeof v === 'string' && /^[=+\-@\t\r]/.test(s) && !/^[+-]?[\d.,]+%?$/.test(s) ? "'" + s : s; };
+function toCSV(rows) { return '﻿' + rows.map(r => r.map(v => { const s = csvSeguro(v); return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(';')).join('\n'); }
 
 /* ================= Ícones ================= */
 const ICONS = {
@@ -147,8 +149,17 @@ const DB = {
   done(tx) { return new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); }); },
   async loadAll() { for (const c of COLS) this.cache[c] = LAZY.includes(c) ? [] : await this.req(this.db.transaction(c).objectStore(c).getAll()); },
   all(c) { return this.cache[c]; },
-  get(c, id) { return this.cache[c].find(x => x.id === id); },
-  _cachePut(c, obj) { if (LAZY.includes(c)) return; const arr = this.cache[c]; const i = arr.findIndex(x => x.id === obj.id); if (i >= 0) arr[i] = obj; else arr.push(obj); },
+  _ix: {},
+  // índice código → posição; refeito sozinho quando a lista muda por fora (sincronização, exclusão)
+  _pos(c, id) {
+    const a = this.cache[c]; let x = this._ix[c];
+    if (!x || x.a !== a || x.n > a.length || (x.n && x.m.get(a[x.n - 1].id) !== x.n - 1)) x = this._ix[c] = { a, n: 0, m: new Map() };
+    for (; x.n < a.length; x.n++) x.m.set(a[x.n].id, x.n);
+    const i = x.m.get(id); if (i === undefined || a[i].id === id) return i ?? -1;
+    delete this._ix[c]; return a.findIndex(o => o.id === id);
+  },
+  get(c, id) { return this.cache[c][this._pos(c, id)]; },
+  _cachePut(c, obj) { if (LAZY.includes(c)) return; const arr = this.cache[c]; const i = this._pos(c, obj.id); if (i >= 0) arr[i] = obj; else arr.push(obj); },
   put(c, obj) {
     if (!obj.id) obj.id = uid();
     obj.atualizadoEm = new Date().toISOString();

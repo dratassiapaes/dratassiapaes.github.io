@@ -128,14 +128,17 @@ const Perio = {
       <p class="small"><b>Sondagem diminuiu 2 mm ou mais:</b><br>${li(m => m[3] < m[2])}</p><p class="small"><b>Sondagem aumentou 2 mm ou mais:</b><br>${li(m => m[3] > m[2])}</p>`;
   },
   leg: ref => `<div class="od-leg pe-leg"><span><i class="l1"></i>Margem gengival</span><span><i class="l2"></i>Fundo da sondagem</span>${ref ? `<span><i class="l3"></i>Exame de ${fmtDate(ref.data)}</span>` : ''}<span><i style="background:#d13f3f;border-radius:50%"></i>Sangramento</span><span><i style="background:#2f6fd0"></i>Placa</span><span><b style="color:#c7801f">4–5</b> <b style="color:#d13f3f">6+</b> destaque visual, não é diagnóstico</span></div>`,
-  imprimir() {
-    const ex = this.ex(), ref = DB.get('perio', state.peRef), p = pac(ex.pacienteId), c = this.calc(ex), linhas = Object.entries(ex.d || {}).filter(([n, t]) => !(ex.aus || []).includes(+n) && (t.mob || Object.values(t.fur || {}).some(Boolean)));
-    printDoc('Periograma', `<p><b>Paciente:</b> ${esc(p.nome)} &nbsp; <b>Data do exame:</b> ${fmtDate(ex.data)}${ex.profissional ? ` &nbsp; <b>Examinador(a):</b> ${esc(ex.profissional)}` : ''}</p>
-      <table><tr><th>Sangramento</th><th>Placa</th><th>Sondagem média</th><th>NIC médio</th><th>Sítios ≥ 4 mm</th><th>Sítios ≥ 6 mm</th></tr><tr><td>${this.f(c.psg, '%')} (${c.sg}/${c.sitios})</td><td>${this.f(c.ppl, '%')} (${c.pl}/${c.sitios})</td><td>${this.f(c.mPS, ' mm')}</td><td>${this.f(c.mNIC, ' mm')}</td><td>${c.s4}</td><td>${c.s6}</td></tr></table>
+  corpo(ex, ref) {
+    const c = this.calc(ex), linhas = Object.entries(ex.d || {}).filter(([n, t]) => !(ex.aus || []).includes(+n) && (t.mob || Object.values(t.fur || {}).some(Boolean)));
+    return `<table><tr><th>Sangramento</th><th>Placa</th><th>Sondagem média</th><th>NIC médio</th><th>Sítios ≥ 4 mm</th><th>Sítios ≥ 6 mm</th></tr><tr><td>${this.f(c.psg, '%')} (${c.sg}/${c.sitios})</td><td>${this.f(c.ppl, '%')} (${c.pl}/${c.sitios})</td><td>${this.f(c.mPS, ' mm')}</td><td>${this.f(c.mNIC, ' mm')}</td><td>${c.s4}</td><td>${c.s6}</td></tr></table>
       <div style="margin-top:12px">${this.arco(true, ex, null, false)}</div><div style="margin-top:8px">${this.arco(false, ex, null, false)}</div>${this.leg()}
       ${linhas.length ? `<p><b>Mobilidade e furca:</b> ${linhas.map(([n, t]) => `${n} (${[t.mob ? 'mobilidade ' + t.mob : '', ...Object.entries(t.fur || {}).filter(([, v]) => v).map(([f, v]) => `furca ${f} ${v}`)].filter(Boolean).join(', ')})`).join('; ')}</p>` : ''}
       ${(ex.aus || []).length ? `<p><b>Dentes fora do exame:</b> ${[...ex.aus].sort((a, b) => a - b).join(', ')}</p>` : ''}${ref ? `<h3>Comparação com ${fmtDate(ref.data)}</h3>${this.tabelaCmp(ex, ref)}` : ''}${ex.obs ? `<p><b>Observações:</b> <span class="prewrap">${esc(ex.obs)}</span></p>` : ''}
-      <p style="font-size:9pt">Medidas em milímetros. NIC (nível de inserção clínica) = sondagem + margem; margem positiva indica recessão.</p>`, { pacienteNome: null });
+      <p style="font-size:9pt">Medidas em milímetros. NIC (nível de inserção clínica) = sondagem + margem; margem positiva indica recessão.</p>`;
+  },
+  imprimir() {
+    const ex = this.ex(), p = pac(ex.pacienteId);
+    printDoc('Periograma', `<p><b>Paciente:</b> ${esc(p.nome)} &nbsp; <b>Data do exame:</b> ${fmtDate(ex.data)}${ex.profissional ? ` &nbsp; <b>Examinador(a):</b> ${esc(ex.profissional)}` : ''}</p>${this.corpo(ex, DB.get('perio', state.peRef))}`, { pacienteNome: null });
   },
 };
 document.addEventListener('keydown', e => {

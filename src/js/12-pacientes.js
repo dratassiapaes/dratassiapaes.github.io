@@ -15,7 +15,7 @@ const pacMenor = p => !!p.nascimento && idade(p.nascimento) < 18;
 
 const Pacs = {
   POR_VEZ: 60, limite: 60, y: 0, lista: [],
-  FILTROS: [['todos', 'Ativos'], ['retorno', 'Sem retorno'], ['devedores', 'Com saldo'], ['aniv', 'Aniversariantes'], ['inativos', 'Arquivados']],
+  FILTROS: [['todos', 'Ativos'], ['retorno', 'Sem retorno'], ['devedores', 'Em aberto'], ['aniv', 'Aniversariantes'], ['inativos', 'Arquivados']],
   ORDEM: [['nome', 'Nome (A–Z)'], ['visita', 'Visita mais recente'], ['ausente', 'Mais tempo sem vir'], ['saldo', 'Maior saldo'], ['novo', 'Cadastro mais novo']],
   /* Uma passada só por coleção: mantém a lista rápida com milhares de pacientes. */
   indice() {
@@ -184,6 +184,8 @@ Pacs.unir = async (ficaId, saiId, escolhas = {}) => {
   }));
   for (const f of await DB.photosOf(saiId)) DB.put('photos', { ...f, pacienteId: ficaId });
   DB.all('patients').filter(x => x.indicadoPorId === saiId).forEach(x => DB.put('patients', { ...x, indicadoPorId: x.id === ficaId ? '' : ficaId, indicadoPor: x.id === ficaId ? '' : a.nome }));
+  const kS = Face.rascKey(saiId), kF = Face.rascKey(ficaId), rm = localStorage.getItem(kS); if (rm && !localStorage.getItem(kF)) localStorage.setItem(kF, rm.split(saiId).join(ficaId)); localStorage.removeItem(kS);
+  if (Pront.rascunhos[saiId]) { Pront.rascunhos[ficaId] = Pront.rascunhos[ficaId] || { ...Pront.rascunhos[saiId], pacienteId: ficaId }; delete Pront.rascunhos[saiId]; }
   DB.del('patients', saiId);
 };
 App.archivePatient = id => { const p = pac(id); p.ativo = p.ativo === false; DB.put('patients', p); UI.toast(p.ativo ? 'Paciente ativo de novo' : 'Paciente arquivado. O histórico continua guardado.'); refresh(); };
@@ -199,7 +201,8 @@ App.deletePatient = async id => {
     <label class="fld"><span>Para excluir mesmo assim, escreva EXCLUIR</span><input data-ok autocomplete="off" autocapitalize="characters"></label>`,
     actions: [{ label: 'Excluir', cls: 'danger', onClick: m => {
       if (norm($('[data-ok]', m).value).trim() !== 'excluir') { UI.toast('Escreva EXCLUIR para confirmar', 'err'); return false; }
-      Object.keys(PAC_APAGA).forEach(c => DB.all(c).filter(x => x.pacienteId === id).forEach(x => DB.del(c, x.id))); fotos.forEach(f => DB.del('photos', f.id));
+      Object.keys(PAC_APAGA).forEach(c => DB.all(c).filter(x => x.pacienteId === id).forEach(x => DB.del(c, x.id))); fotos.forEach(f => DB.del('photos', f.id)); localStorage.removeItem(Face.rascKey(id)); delete Pront.rascunhos[id];
+      DB.all('transactions').filter(x => x.pacienteId === id && !x.pacienteNome).forEach(x => DB.put('transactions', { ...x, pacienteNome: p.nome }));
       DB.all('leads').filter(x => x.pacienteId === id).forEach(x => DB.put('leads', { ...x, pacienteId: '' })); DB.all('patients').filter(x => x.indicadoPorId === id).forEach(x => DB.put('patients', { ...x, indicadoPorId: '' })); DB.del('patients', id);
       UI.toast('Paciente excluído'); location.hash = '#/pacientes';
     } }, ...(p.ativo === false ? [] : [{ label: 'Arquivar', cls: 'primary', icon: 'pacArquivar', onClick: () => App.archivePatient(id) }])] });

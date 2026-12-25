@@ -46,7 +46,7 @@ const Ini = {
         <div class="ini-sub">${esc(procNames(a.procedimentos) || a.obs || 'Consulta')} · ${this.duracao(+a.duracao || 30)}</div></div>${avatarHTML(p, 'lg')}</div>
       ${al || (p?.anamnese ? '' : `<div class="ini-aviso">${icon('clipboard', 18)}<span>Anamnese ainda não preenchida. Confira alergias e doenças antes de começar.</span></div>`)}
       <div class="ini-info"><span>${p?.nascimento ? idade(p.nascimento) + ' anos' : 'Idade não informada'}</span><span>${ult ? 'Última visita em ' + fmtDate(ult) : 'Primeira visita'}</span>${dev ? `<span>Em aberto: ${this.v(dev)}</span>` : ''}</div>
-      <div class="ini-acts">${em ? `<button class="btn gold" onclick="App.finishAppt('${a.id}')">${icon('check', 18)} Concluir atendimento</button>` : `<button class="btn gold" onclick="Ini.iniciar('${a.id}')">${icon('play', 18)} Iniciar atendimento</button>`}
+      <div class="ini-acts">${em ? `<button class="btn gold" onclick="App.finishAppt('${a.id}')">${icon('check', 18)} Finalizar atendimento</button>` : `<button class="btn gold" onclick="Ini.iniciar('${a.id}')">${icon('play', 18)} Iniciar atendimento</button>`}
         <a class="btn" href="#/paciente/${a.pacienteId}">${icon('user', 18)} Abrir ficha</a><button class="btn" aria-label="WhatsApp" onclick="App.waAppt('${a.id}','${a.status === 'Agendado' ? 'confirmacao' : 'lembrete'}')">${icon('wa', 18)} <span>WhatsApp</span></button></div></div>`;
   },
 
@@ -78,7 +78,7 @@ const Ini = {
     const add = (k, ic, titulo, arr, fn, tela, tom = '') => { if (arr.length) g.push({ k, ic, titulo, n: arr.length, tom, tela, html: arr.slice(0, 5).map(fn).join('') }); };
     const ab = DB.all('appointments').filter(this.aberto);
     add('desfecho', 'clock', 'Atendimentos sem conclusão', ab.filter(a => a.status !== 'Em atendimento' && (a.data < t && a.data >= addDays(t, -15) || a.data === t && this.fim(a) < n)).sort((a, b) => (b.data + b.hora).localeCompare(a.data + a.hora)),
-      a => it(`App.editAppt('${a.id}')`, esc(pacNome(a.pacienteId)), `${a.data === t ? 'Hoje' : fmtDate(a.data)} às ${a.hora}`, btn('check', `App.finishAppt('${a.id}')`, 'Concluir atendimento') + btn('x', `Ini.status('${a.id}','Faltou')`, 'Marcar falta')), 'agenda', 'warn');
+      a => it(`App.editAppt('${a.id}')`, esc(pacNome(a.pacienteId)), `${a.data === t ? 'Hoje' : fmtDate(a.data)} às ${a.hora}`, btn('check', `App.finishAppt('${a.id}')`, 'Finalizar atendimento') + btn('x', `Ini.status('${a.id}','Faltou')`, 'Marcar falta')), 'agenda', 'warn');
     const dc = [1, 2, 3].map(d => addDays(t, d)).find(d => ab.some(a => a.data === d));
     if (dc) add('confirmar', 'wa', `Confirmar ${dc === addDays(t, 1) ? 'amanhã' : DIAS[parseISO(dc).getDay()].toLowerCase()}`, ab.filter(a => a.data === dc && a.status === 'Agendado').sort((a, b) => a.hora.localeCompare(b.hora)),
       a => it(`App.editAppt('${a.id}')`, esc(pacNome(a.pacienteId)), `${a.hora} · ${esc(procNames(a.procedimentos) || 'Consulta')}`, btn('wa', `App.waAppt('${a.id}','confirmacao')`, 'Pedir confirmação no WhatsApp', 'wa') + btn('check', `Ini.status('${a.id}','Confirmado')`, 'Marcar como confirmado')), 'crm');
@@ -112,7 +112,8 @@ const Ini = {
     const t = todayISO(), ym = t.slice(0, 7), tr = DB.all('transactions');
     const antFim = addMonths(t, -1), antM = antFim.slice(0, 7), nomeAnt = MESES[+antM.slice(5) - 1].toLowerCase();
     const soma = (tipo, m, ate) => sum(tr.filter(x => x.tipo === tipo && x.pagoEm?.startsWith(m) && x.pagoEm <= ate), 'valor');
-    const rec = soma('receita', ym, t), desp = soma('despesa', ym, t), recA = soma('receita', antM, antFim), despA = soma('despesa', antM, antFim);
+    const tax = (m, ate) => sum(tr.filter(x => x.tipo === 'receita' && x.pagoEm?.startsWith(m) && x.pagoEm <= ate).map(x => Fin.valorTaxa(x)));
+    const rec = soma('receita', ym, t), desp = soma('despesa', ym, t), recA = soma('receita', antM, antFim), despA = soma('despesa', antM, antFim), sobra = finR(rec - tax(ym, t) - desp), sobraA = finR(recA - tax(antM, antFim) - despA);
     const at = (m, ate) => DB.all('appointments').filter(a => a.status === 'Atendido' && a.data.startsWith(m) && a.data <= ate).length;
     const nAt = at(ym, t), nAtA = at(antM, antFim), tick = nAt ? rec / nAt : 0;
     const aRec = tr.filter(x => x.tipo === 'receita' && !x.pagoEm), venc = aRec.filter(x => x.vencimento < t);
@@ -124,10 +125,10 @@ const Ini = {
     return `<div class="ini-sec"><h2>${MESES[+t.slice(5, 7) - 1]} até agora</h2><button class="btn sm ghost" onclick="Ini.alternarValores()" aria-pressed="${this.oculto()}">${icon(this.oculto() ? 'olhoOff' : 'olho', 18)} ${this.oculto() ? 'Mostrar valores' : 'Ocultar valores'}</button></div>
     <div class="card ini-meta">${meta ? `<div class="ini-mt"><div class="grow"><b>Meta de ${brl(meta).replace(/,00$/, '')}</b><span class="muted small">${rec >= meta ? 'Meta alcançada neste mês.' : rest ? `Faltam ${this.v(meta - rec)}, cerca de ${this.v((meta - rec) / rest)} por dia de atendimento (${rest} restante${rest > 1 ? 's' : ''}).` : `Faltam ${this.v(meta - rec)}.`}</span></div><span class="ini-pct">${pct}%</span><button class="btn sm ghost icon" aria-label="Alterar meta" onclick="Ini.meta()">${icon('edit', 18)}</button></div><div class="ini-bar" role="progressbar" aria-label="Meta do mês" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, pct)}"><i style="width:${Math.min(100, pct)}%"></i></div>` : `<div class="ini-mt"><div class="grow"><b>Defina uma meta para o mês</b><span class="muted small">Acompanhe aqui quanto já entrou e quanto falta.</span></div><button class="btn sm" onclick="Ini.meta()">${icon('alvo', 18)} Definir meta</button></div>`}</div>
     <div class="grid g4 mb">
-      ${kpi('money', 'Recebido', this.v(rec), cmp(rec, recA))}
-      ${kpi('wallet', 'Resultado', this.v(rec - desp), cmp(rec - desp, recA - despA))}
+      ${kpi('money', 'Recebido no mês', this.v(rec), cmp(rec, recA))}
+      ${kpi('wallet', 'Sobrou no mês', this.v(sobra), `Sem as taxas de cartão. ${cmp(sobra, sobraA)}`)}
       ${kpi('users', 'Atendimentos', nAt, nAt ? `Média de ${this.v(tick)} por atendimento` : cmp(nAt, nAtA))}
-      ${kpi('clock', 'A receber', this.v(sum(aRec, 'valor')), venc.length ? `<span class="err-t">${this.v(sum(venc, 'valor'))} vencido</span>` : 'Nada vencido')}
+      ${kpi('clock', 'A receber, no total', this.v(sum(aRec, 'valor')), venc.length ? `<span class="err-t">${this.v(sum(venc, 'valor'))} vencido</span>` : 'Nada vencido')}
     </div>`;
   },
   grafico() {
