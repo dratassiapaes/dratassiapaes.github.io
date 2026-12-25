@@ -60,7 +60,7 @@ const SyncMerge = {
 
 const Cloud = {
   sess: null, busy: false, again: false, status: '', lastOk: '', pendentes: 0, conflitos: 0, vencida: false, erro: '', temNova: false, desconhecidas: 0,
-  meta: {}, _t: null, _ger: {}, _falhas: new Map(), _meus: new Set(), _suja: false, _pend: null, _abas: new Map(), _ultBuraco: 0, _pagina: 120, _canal: null,
+  meta: { id: '_meta', cursor: 0 }, _t: null, _ger: {}, _falhas: new Map(), _meus: new Set(), _suja: false, _pend: null, _abas: new Map(), _ultBuraco: 0, _pagina: 120, _canal: null,
   enabled: () => !!(SYNC.url && SYNC.key),
   on() { return this.enabled() && !!this.sess; },
   // anota pendências sempre que os dados pertencem a uma conta, mesmo com a sessão vencida
@@ -172,7 +172,7 @@ const Cloud = {
   soon(ms = 1800) { clearTimeout(this._t); this._t = setTimeout(() => this.sync(), ms); },
 
   /* ---------- a tela está em uso? (janela aberta, campo em foco ou digitado e ainda não salvo) ---------- */
-  ocupado() { const a = document.activeElement; return !!($('#modals .overlay') || $('.viewer') || this._suja || (a?.closest?.('#main') && /INPUT|TEXTAREA|SELECT/.test(a.tagName))); },
+  ocupado() { const a = document.activeElement; return !!($('#modals .overlay') || $('.viewer,.an-tela,.crm-kiosk') || this._suja || (a?.closest?.('#main') && /INPUT|TEXTAREA|SELECT/.test(a.tagName))); },
   async ocioso() {
     if (this.ocupado()) return;
     if (this.vencida && !this.sess) return Gate.show('Sua sessão terminou. Entre de novo para continuar: nada do que você fez se perdeu.');

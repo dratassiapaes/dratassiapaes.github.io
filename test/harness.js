@@ -34,7 +34,7 @@ async function abrir({ dir, demo = true, viewport = 'ipad', nuvem = criarNuvem()
   await page.addInitScript(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1; }; const o = window.open; window.open = (...a) => { (window.__opened = window.__opened || []).push(a[0]); return null; }; });
   await page.goto(url); await page.waitForSelector('.gate form, #main');
   if (login) {
-    await page.fill('.gate [name=email]', 'teste@teste.com'); await page.fill('.gate [name=senha]', nuvem.senha); await page.click('.gate [type=submit]'); await page.waitForSelector('.gate', { state: 'detached' });
+    await page.fill('.gate [name=email]', 'teste@teste.com'); await page.fill('.gate [name=senha]', nuvem.senha); await page.click('.gate [type=submit]'); await page.waitForSelector('.gate', { state: 'detached', timeout: 9000 }).catch(async () => { throw new Error('login travou: ' + await page.textContent('.gate').catch(() => '') + ' | ' + erros.join(' | ')); });
     await page.waitForTimeout(500);
     await page.evaluate(({ demo, tema }) => { S().onboarding = true; if (tema) S().tema = tema; saveS(); $$('#modals .overlay').forEach(o => o.remove()); applyTheme(); if (demo && !DB.all('patients').length) loadDemo(); render(); }, { demo, tema });
   }

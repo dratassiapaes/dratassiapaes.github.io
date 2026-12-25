@@ -28,7 +28,7 @@ const Ini = {
   },
   tarefaTexto: x => x.titulo || x.texto || x.descricao || 'Tarefa',
   tarefaData: x => x.prazo || x.data || x.vencimento || '',
-  tarefaFeita: x => !!(x.feito || x.feita || x.concluida || x.concluidaEm || x.concluidoEm || x.feitoEm || /^conclu/i.test(x.status || '')),
+  tarefaFeita: x => !!(x.tipo === 'rotina' || x.feitaEm || x.feito || x.feita || x.concluida || x.concluidaEm || x.concluidoEm || x.feitoEm || /^conclu/i.test(x.status || '')),
 
   /* ---------- próximo paciente ---------- */
   hero() {
@@ -47,7 +47,7 @@ const Ini = {
       ${al || (p?.anamnese ? '' : `<div class="ini-aviso">${icon('clipboard', 18)}<span>Anamnese ainda não preenchida. Confira alergias e doenças antes de começar.</span></div>`)}
       <div class="ini-info"><span>${p?.nascimento ? idade(p.nascimento) + ' anos' : 'Idade não informada'}</span><span>${ult ? 'Última visita em ' + fmtDate(ult) : 'Primeira visita'}</span>${dev ? `<span>Em aberto: ${this.v(dev)}</span>` : ''}</div>
       <div class="ini-acts">${em ? `<button class="btn gold" onclick="App.finishAppt('${a.id}')">${icon('check', 18)} Concluir atendimento</button>` : `<button class="btn gold" onclick="Ini.iniciar('${a.id}')">${icon('play', 18)} Iniciar atendimento</button>`}
-        <a class="btn" href="#/paciente/${a.pacienteId}">${icon('user', 18)} Abrir ficha</a><button class="btn" onclick="App.waAppt('${a.id}','${a.status === 'Agendado' ? 'confirmacao' : 'lembrete'}')">${icon('wa', 18)} WhatsApp</button></div></div>`;
+        <a class="btn" href="#/paciente/${a.pacienteId}">${icon('user', 18)} Abrir ficha</a><button class="btn" aria-label="WhatsApp" onclick="App.waAppt('${a.id}','${a.status === 'Agendado' ? 'confirmacao' : 'lembrete'}')">${icon('wa', 18)} <span>WhatsApp</span></button></div></div>`;
   },
 
   /* ---------- linha do dia ---------- */
@@ -83,7 +83,7 @@ const Ini = {
     if (dc) add('confirmar', 'wa', `Confirmar ${dc === addDays(t, 1) ? 'amanhã' : DIAS[parseISO(dc).getDay()].toLowerCase()}`, ab.filter(a => a.data === dc && a.status === 'Agendado').sort((a, b) => a.hora.localeCompare(b.hora)),
       a => it(`App.editAppt('${a.id}')`, esc(pacNome(a.pacienteId)), `${a.hora} · ${esc(procNames(a.procedimentos) || 'Consulta')}`, btn('wa', `App.waAppt('${a.id}','confirmacao')`, 'Pedir confirmação no WhatsApp', 'wa') + btn('check', `Ini.status('${a.id}','Confirmado')`, 'Marcar como confirmado')), 'crm');
     const hojeT = DB.all('tasks').filter(x => !this.tarefaFeita(x) && this.tarefaData(x) && this.tarefaData(x) <= t).sort((a, b) => this.tarefaData(a).localeCompare(this.tarefaData(b)));
-    if (Pages.tarefas) add('tarefas', 'tasks', 'Tarefas para hoje', hojeT, x => it("location.hash='#/tarefas'", esc(this.tarefaTexto(x)), this.tarefaData(x) < t ? `<span class="err-t">Era para ${fmtDate(this.tarefaData(x))}</span>` : 'Hoje', icon('right', 18)), 'tarefas');
+    if (Pages.tarefas) add('tarefas', 'tasks', 'Tarefas para hoje', hojeT, x => it("location.hash='#/tarefas'", esc(this.tarefaTexto(x)), this.tarefaData(x) < t ? `<span class="err-t">Era para ${fmtDate(this.tarefaData(x))}</span>` : 'Hoje', btn('check', `Tarefas.marcar('${x.id}')`, 'Marcar como feita')), 'tarefas');
     const venc = tr.filter(x => !x.pagoEm && x.vencimento && x.vencimento < t).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
     add('receber', 'wallet', 'Pacientes com parcela vencida', venc.filter(x => x.tipo === 'receita'),
       x => it(`App.editTrans('${x.id}')`, esc(x.pacienteNome || x.descricao), `${this.v(x.valor)} · venceu ${fmtDate(x.vencimento)}`, (x.pacienteId ? btn('wa', `Ini.waCobrar('${x.id}')`, 'Lembrar pelo WhatsApp', 'wa') : '') + btn('money', `App.baixar('${x.id}')`, 'Registrar recebimento')), 'financeiro', 'err');

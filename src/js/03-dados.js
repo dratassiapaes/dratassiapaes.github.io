@@ -129,7 +129,7 @@ const docTermo = o => {
 };
 const DOC_TEMPLATES = [
   /* ===== Receitas, atestados e pedidos ===== */
-  { id: 'receita', grupo: 0, tipo: 'Receituário', titulo: 'Receituário', texto: 'Paciente: {{paciente}}\n{{endereco_linha}}\n{{itens}}\n\n[[*Orientações ao paciente]]' + DOC_FIM },
+  { id: 'receita', grupo: 0, tipo: 'Receituário', titulo: 'Receituário', texto: 'Paciente: {{paciente}}\n{{endereco_linha}}\n\n{{itens}}\n\n[[*Orientações ao paciente]]' + DOC_FIM },
   { id: 'atestado', grupo: 0, tipo: 'Atestado', titulo: 'Atestado', texto: 'Atesto, para os devidos fins, que {{paciente}}, CPF {{cpf}}, esteve sob meus cuidados profissionais no dia {{data}}, das [[Hora de início]] às [[Hora de término]], para atendimento odontológico.\n\nEm razão do atendimento, necessita de afastamento de suas atividades por [[Dias de afastamento]] dia(s), a contar desta data.\n{{cid_linha}}\n[[*Observações]]' + DOC_FIM },
   { id: 'comparecimento', grupo: 0, tipo: 'Declaração', titulo: 'Declaração de Comparecimento', texto: 'Declaro, para os devidos fins, que {{paciente}}, CPF {{cpf}}, compareceu a este consultório no dia {{data}}, das [[Hora de chegada]] às [[Hora de saída]], para atendimento.\n\nEsta declaração informa apenas o comparecimento e não representa atestado de afastamento.' + DOC_FIM },
   { id: 'acompanhante', grupo: 0, tipo: 'Declaração', titulo: 'Declaração de Acompanhante', texto: 'Declaro, para os devidos fins, que [[Nome do acompanhante]], CPF [[CPF do acompanhante]], esteve neste consultório no dia {{data}}, das [[Hora de chegada]] às [[Hora de saída]], acompanhando {{paciente}} durante o atendimento.' + DOC_FIM },

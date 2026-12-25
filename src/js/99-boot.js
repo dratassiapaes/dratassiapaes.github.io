@@ -1,3 +1,29 @@
+/* ======================= Nova versão do app ======================= */
+const Atualizador = {
+  reg: null,
+  async ligar() {
+    if (!('serviceWorker' in navigator) || !location.protocol.startsWith('http')) return;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (this._quer) { this._quer = false; location.reload(); } });
+    try {
+      this.reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+      const avisa = async () => {
+        const w = this.reg.waiting; if (!w || !navigator.serviceWorker.controller) return;
+        // se esta tela já é a versão nova, só troca o cache, sem incomodar
+        const t = await fetch('./index.html', { cache: 'no-cache' }).then(r => r.ok ? r.text() : '').catch(() => ''); if (!t) return;
+        if (t.includes(document.scripts[0].textContent)) return w.postMessage('atualizar');
+        Cloud.temNova = true; Cloud.avisos();
+      };
+      const segue = w => w?.addEventListener('statechange', () => { if (w.state === 'installed') avisa(); });
+      avisa(); segue(this.reg.installing); this.reg.addEventListener('updatefound', () => segue(this.reg.installing));
+      const ver = () => { if (navigator.onLine) this.reg.update().catch(() => {}); };
+      setInterval(ver, 3600e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) ver(); });
+    } catch {}
+  },
+  aplicar() {
+    if (Cloud.ocupado()) return UI.toast('Salve ou feche o que está aberto antes de atualizar.', 'err');
+    this._quer = true; this.reg?.waiting?.postMessage('atualizar'); setTimeout(() => location.reload(), 2500);
+  },
+};
 /* ======================= Inicialização ======================= */
 (async function boot() {
   try {
@@ -5,16 +31,20 @@
     const first = !DB.get('settings', 'main');
     ensureSettings(); if (first) seedProcedures();
     applyTheme(); matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
-    Cloud.load();
+    await Cloud.preparar();
+    // a tela de entrada ou de bloqueio cobre tudo antes de qualquer dado aparecer
+    if (Cloud.enabled() && !Cloud.sess) Gate.show();
+    else if (Cloud.sess && localStorage.getItem('cs_trocar')) Gate.trocar();
+    else if (S().pin) Lock.show();
     buildShell(); render();
     window.addEventListener('hashchange', render);
-    if (Cloud.enabled() && !Cloud.sess) Gate.show(); else if (S().pin) Lock.show();
-    Lock.watch(); if (Cloud.enabled()) Cloud.start();
-    if (!S().onboarding && !Gate.el) onboarding();
+    Lock.watch(); if (Cloud.enabled()) Cloud.start(); Cloud.setStatus();
+    if (!S().onboarding && !Gate.el && !Lock.on) onboarding();
     navigator.storage?.persist?.();
-    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') { const v = $('.viewer'); if (v) v.remove(); else UI.close(); } });
+    Atualizador.ligar(); CfgCopias.ligar();
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { const v = $('.viewer'); if (v) v.remove(); else if (!Lock.on && !Gate.el) UI.close(); } });
   } catch (e) {
-    document.body.innerHTML = `<div style="padding:40px;font-family:sans-serif"><h2>Não foi possível abrir o banco de dados</h2><p>${esc(e.message)}</p><p>No Safari, desative a "Navegação Privada" e tente novamente.</p></div>`;
+    console.error('boot', e);
+    document.body.innerHTML = `<div style="padding:40px;font-family:sans-serif"><h2>Não foi possível abrir os dados deste aparelho</h2><p>Feche o app e abra de novo. No Safari, desative a Navegação Privada. O que já foi para a nuvem continua guardado: você pode entrar por outro aparelho.</p><p style="color:#777">${esc(e.message)}</p><p><button onclick="location.reload()" style="padding:12px 18px;font-size:16px">Tentar de novo</button></p></div>`;
   }
 })();

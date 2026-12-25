@@ -19,8 +19,8 @@ function navBadge(k) {
 function buildShell() {
   const c = S().clinica, mac = /Mac/.test(navigator.platform);
   $('#app').innerHTML = `<button class="sh-skip" onclick="$('#main').focus()">Ir para o conteúdo</button><aside class="sidebar"><a class="mark" href="#/inicio" aria-label="Início"><img src="${c.logo || ''}" alt="" ${c.logo ? '' : 'hidden'}></a>${c.logoCompleto ? `<a class="brand-full" href="#/inicio"><img src="${c.logoCompleto}" alt="${esc(c.nome)}"></a>` : `<div class="brand"><div class="logo">${c.logo ? `<img src="${c.logo}" alt="">` : icon('tooth', 24)}</div><div style="min-width:0"><b>${esc(c.nome)}</b><small>${esc([c.titulo, c.profissional].join(' ').trim() || 'Odontologia e Estética')}</small></div></div>`}
-    <nav class="nav" aria-label="Menu principal">${navGrupos(navItens(), ([k, l, ic]) => `<a href="#/${k}" data-nav="${k}">${icon(ic)}<span>${l}</span><span class="nb" data-badge="${k}"></span></a>`, 'nav-g')}</nav>
-    <div class="side-foot" data-sync></div></aside>
+    <nav class="nav" aria-label="Menu principal">${navGrupos(navItens().filter(n => n[0] !== 'config'), ([k, l, ic]) => `<a href="#/${k}" data-nav="${k}">${icon(ic)}<span>${l}</span><span class="nb" data-badge="${k}"></span></a>`, 'nav-g')}</nav>
+    <div class="nav nav-fix"><a href="#/config" data-nav="config">${icon('settings')}<span>Configurações</span></a></div><div class="side-foot" data-sync></div></aside>
   <div class="content"><header class="topbar">${c.logo ? `<img class="mlogo" src="${c.logo}" alt="">` : ''}<h1 id="ptitle"></h1>
     <button class="sh-find" onclick="Busca.abrir()" aria-label="Buscar paciente, tela ou ação">${icon('search', 19)}<span>Buscar paciente, tela ou ação</span><kbd>${mac ? '⌘' : 'Ctrl'} K</kbd></button>
     <button class="btn primary sh-new" onclick="App.quickAdd()" aria-label="Novo cadastro">${icon('plus')}<span>Novo</span></button></header>
@@ -97,7 +97,7 @@ function render() {
   try { $('#main').innerHTML = P.render(...args); }
   catch (e) { falha = true; console.error('tela ' + page, e); $('#main').innerHTML = `<div class="card">${empty('Não foi possível abrir esta tela. Seus dados continuam salvos.', 'alert')}<div class="btns" style="justify-content:center"><button class="btn" onclick="render()">Tentar de novo</button><a class="btn primary" href="#/inicio">Voltar ao início</a></div></div>`; }
   let tit = NAV.find(n => n[0] === page)?.[1] || 'Início'; try { tit = P.title(...args); } catch {}
-  $('#ptitle').textContent = tit; document.title = tit + ' · ' + S().clinica.nome;
+  if (page === 'paciente') $('#ptitle').innerHTML = `<a class="sh-volta" href="#/pacientes">${icon('left', 20)}Pacientes</a>`; else $('#ptitle').textContent = tit; document.title = tit + ' · ' + S().clinica.nome;
   const naBarra = BOTTOM.includes(page) || page === 'paciente' || !Pages[page];
   $$('[data-nav]').forEach(a => { const k = a.dataset.nav, on = k === page || (page === 'paciente' && k === 'pacientes') || (!Pages[page] && k === 'inicio') || (k === '_more' && !naBarra); a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
   $$('[data-badge]').forEach(b => b.innerHTML = navBadge(b.dataset.badge));

@@ -182,7 +182,7 @@ const Pront = {
 
   /* ----- impressão ----- */
   sair(html) { $('#print-area').innerHTML = html; const im = $$('#print-area img').map(i => i.decode?.().catch(() => {})); Promise.race([Promise.all(im), new Promise(r => setTimeout(r, 1500))]).then(() => setTimeout(() => window.print(), 60)); },
-  folha: (titulo, corpo) => `<div class="pdoc mr-pdoc">${docHeader()}${titulo ? `<h1>${esc(titulo)}</h1>` : ''}${corpo}${docFooter()}</div>`,
+  folha: (titulo, corpo) => `<div class="pdoc mr-pdoc">${docHeader()}${titulo ? `<h1>${esc(titulo)}</h1>` : ''}${corpo}${S().clinica.documento || S().clinica.email ? docFooter() : ''}</div>`,
   sigHTML: l => `<div class="mr-psig">${l.map(x => `<div><span class="mr-psig-i">${x.img ? `<img src="${x.img}">` : ''}</span><span class="mr-psig-n">${esc(x.nome || ' ')}</span>${x.doc ? `<span>${esc(x.doc)}</span>` : ''}${x.papel ? `<span>${esc(x.papel)}</span>` : ''}${x.em ? `<span class="mr-psig-d">Assinado na tela em ${Pront.fmtHora(x.em)}</span>` : ''}</div>`).join('')}</div>`,
   evolHTML(r) {
     const p = pac(r.pacienteId), l = (k, v) => v ? `<p><b>${k}:</b> ${esc(v)}</p>` : '';
@@ -211,7 +211,7 @@ const Pront = {
     itens.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
     const corpo = (o.ident ? sec('Identificação') + this.idHTML(p) : `<p><b>Paciente:</b> ${esc(p.nome)}</p>`)
       + (o.anam ? sec('Anamnese') + this.anamHTML(p) : '')
-      + (o.odo ? sec('Odontograma') + `<p>Situação registrada até ${fmtDate(todayISO())}.</p><div class="mr-podo">${Odo.svg(p, false)}</div>${Odo.listaHTML(p) || '<p>Sem marcações.</p>'}${p.odoObs ? `<p><b>Observações:</b> ${esc(p.odoObs)}</p>` : ''}` : '')
+      + (o.odo ? `<div class="mr-pfim">${sec('Odontograma')}<p>Situação registrada até ${fmtDate(todayISO())}.</p><div class="mr-podo">${Odo.svg(p, false)}</div></div>${Odo.listaHTML(p) || '<p>Sem marcações.</p>'}${p.odoObs ? `<p><b>Observações:</b> ${esc(p.odoObs)}</p>` : ''}` : '')
       + (o.evol || o.docs || o.mapas ? sec('Registros em ordem cronológica') + (o.de || o.ate ? `<p>Período: ${o.de ? fmtDate(o.de) : 'início'} a ${o.ate ? fmtDate(o.ate) : 'hoje'}.</p>` : '') + (itens.map(x => x[2]).join('') || '<p>Sem registros no período.</p>') : '')
       + `<p class="mr-pobs">Prontuário impresso em ${this.fmtHora(new Date().toISOString())}. Documento sigiloso: contém informações de saúde.</p>` + this.sigHTML([{ nome: this.autor(), doc: S().clinica.cro }]);
     const anexos = o.docs && o.docsTexto ? ds.map((d, i) => `<div class="mr-quebrapag">${Docs.corpoImpresso(d, `Anexo ${i + 1}`)}</div>`).join('') : '';
