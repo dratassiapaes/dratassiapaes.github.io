@@ -11,7 +11,7 @@ function defaultSettings() {
     id: 'main', onboarding: false,
     clinica: { nome: 'Dra. Tássia Paes Leão', titulo: 'Dra.', profissional: 'Tássia Paes Leão', cro: 'CRO-PA 13958', especialidade: 'Cirurgiã-Dentista · Harmonização Orofacial · Estética & Clínico Geral', documento: '', telefone: '(91) 98945-8076', endereco: '', cidade: 'Belém/PA', email: '', instagram: '@dra.tassiapaes', logo: BRAND.simbolo, logoCompleto: BRAND.completo, assinatura: '' },
     agenda: { inicio: '08:00', fim: '19:00', slot: 30, duracao: 60, dias: [1, 2, 3, 4, 5, 6], semanaInicio: 1 },
-    msgs: {
+    msgs: { ...AG_MSG,
       confirmacao: 'Olá, {{nome}}! 😊 Aqui é da {{clinica}}. Passando para confirmar seu horário: {{data}} às {{hora}} ({{procedimento}}). Podemos confirmar? Responda SIM para confirmar.',
       lembrete: 'Oi, {{nome}}! Lembrando do seu horário amanhã, {{data}} às {{hora}}, na {{clinica}}. Te esperamos! 💖',
       aniversario: 'Feliz aniversário, {{nome}}! 🎉🎂 Toda a equipe da {{clinica}} deseja um novo ano cheio de saúde, alegria e muitos sorrisos. Você tem um presente especial esperando por aqui! 🎁',

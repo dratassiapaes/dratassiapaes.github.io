@@ -41,7 +41,7 @@ const CfgTelas = {
       <div class="card"><h3>Pausas da semana</h3>${pausas.length ? pausas.map(p => cfgLinha(esc(p.nome || 'Pausa'), `${esc(p.inicio)} às ${esc(p.fim)} · ${(p.dias || []).map(d => DIAS_C[d]).join(', ')}`)).join('') : '<p class="small muted">Nenhuma pausa fixa cadastrada, como o almoço.</p>'}<p class="small muted">Para criar ou mudar, use o bloqueio de horário na Agenda.</p><a class="btn" href="#/agenda">${icon('calendar', 16)} Abrir a agenda</a></div>`;
   },
   mensagens() {
-    const s = S(), l = [['confirmacao', 'Confirmação de consulta'], ['lembrete', 'Lembrete da véspera'], ['aniversario', 'Aniversário'], ['retorno', 'Retorno'], ['inativo', 'Paciente inativo'], ['orcamento', 'Envio de orçamento'], ['cobranca', 'Cobrança']];
+    const s = S(), l = [['confirmacao', 'Confirmação de consulta'], ['lembrete', 'Lembrete da véspera'], ['aniversario', 'Aniversário'], ['retorno', 'Retorno'], ['inativo', 'Paciente inativo'], ['orcamento', 'Envio de orçamento'], ['cobranca', 'Cobrança'], ['encaixe', 'Vaga para lista de espera'], ['remarcacao', 'Horário alterado']];
     return `<div class="card" id="cfgMsgs" data-auto><h3>Textos prontos de WhatsApp</h3><p class="small muted">Os campos entre chaves são preenchidos sozinhos. Toque num campo para inseri-lo no texto em que você está escrevendo.</p><div class="chips cfg-vars">${CFG_VARS_MSG.map(v => `<button type="button" class="chip" data-var="${v}">{{${v}}}</button>`).join('')}</div>
       <div class="form mt">${l.map(([k, t]) => F.textarea(t, 'msgs.' + k, s.msgs[k], { rows: 4 })).join('')}</div></div>`;
   },

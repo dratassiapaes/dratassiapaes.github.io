@@ -15,7 +15,7 @@ async function fluxo(viewport, tema) {
   const cx = await page.locator('.od-big [data-f=M]').boundingBox(); ok(cx.width >= 44 && cx.height >= 44, 'face na lupa com 44 px ou mais', cx);
   await page.locator('.od-big [data-f=O]').tap(); await page.locator('.od-big [data-f=M]').tap({ position: { x: cx.width * .5, y: cx.height * .5 } }); p = await P(); ok(p.odontograma[25]?.faces.O === 'carie' && p.odontograma[25]?.faces.M === 'carie', 'cárie marcada em O e M pela lupa', p.odontograma[25]);
   ok(p.odoHist.some(h => h.n === 25 && h.b), 'histórico gravado com a data'); await foto('lupa');
-  const cob = await page.evaluate(() => { const c = $('#odoBox .od-cel[data-n="25"]').getBoundingClientRect(), l = $('.od-lupa').getBoundingClientRect(); return c.bottom <= l.top + 2; }); ok(cob, 'lupa não cobre o dente escolhido', cob);
+  await page.waitForTimeout(600); const cob = await page.evaluate(() => { const c = $('#odoBox .od-cel[data-n="25"]').getBoundingClientRect(), l = $('.od-lupa').getBoundingClientRect(); return c.bottom <= l.top + 2; }); ok(cob, 'lupa não cobre o dente escolhido', cob);
   await page.click('.od-modo button:nth-child(2)'); await page.click('.od-tools [data-t=canal]'); await page.click('.od-li .btn.primary'); await page.click('.od-tools [data-t=coroa]'); await page.click('.od-li .btn.primary');
   p = await P(); ok(p.odontograma[25].marks.canal === 'plan' && p.odontograma[25].marks.coroa === 'plan' && p.odontograma[25].status === '', 'canal + coroa a realizar no mesmo dente', p.odontograma[25]);
   await page.click('text=Desfazer'); p = await P(); ok(p.odontograma[25].marks.canal && !p.odontograma[25].marks.coroa, 'desfazer volta uma ação');

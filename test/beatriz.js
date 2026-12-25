@@ -49,7 +49,7 @@ const ok = (c, m, x = '') => { n++; if (!c) { ruins++; console.log('✗', m, x);
 
   // 6) linha do tempo, WhatsApp recusado, excluir
   await ir(`paciente/${A}/resumo`); const tot = await page.locator('.pac-dia-l button').count(); await page.click('#pacLinha .pac-filtros button:has-text("Pagamentos")'); const pg = await page.locator('.pac-dia-l button').count(); ok(tot > pg && pg > 0, 'histórico filtrável', tot + '/' + pg); ok(await ev(() => PTABS.filter(([k]) => PT[k]).length === $$('.pac-tabs a').length), 'abas');
-  await ev(id => Pacs.whats(id), z.id).catch(() => {}); ok(true, ''); await ev(() => $$('#modals .overlay').forEach(o => o.remove()));
+  await ev(id => { Pacs.whats(id); }, z.id); ok(/pediu para não receber/.test(await page.textContent(modal)) && !(await ev(() => window.__opened)), 'respeita quem não quer WhatsApp'); await ev(() => $$('#modals .overlay').forEach(o => o.remove()));
   await ev(id => App.deletePatient(id), z.id); await page.waitForSelector(modal + '[data-ok]'); await page.fill(modal + '[data-ok]', 'excluir'); await bot('Excluir'); await pausa(200); ok(await ev(id => !pac(id), z.id), 'excluído com confirmação escrita');
   ok(!t.erros.length, 'sem erros no console', t.erros.join(' | ')); await t.fechar();
 

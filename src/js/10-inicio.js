@@ -61,7 +61,7 @@ const Ini = {
       const s = hm2min(a.hora), p = pac(a.pacienteId);
       if (util && s > cur) livre(cur, s);
       linhaAgora(s);
-      out.push(`<div class="ini-ev ${a.id === prox?.id ? 'prox' : ''} ${a.status === 'Atendido' ? 'feito' : ''}" onclick="App.editAppt('${a.id}')"><span class="h">${a.hora}</span><span class="d ${stCls(a.status)}"></span><div class="grow"><div class="t">${esc(a.bloqueio ? (a.obs || 'Horário bloqueado') : p?.nome || '—')}${!a.bloqueio && alergiaAlerta(p) ? `<span class="ini-al" title="Tem alerta clínico">${icon('alert', 15)}</span>` : ''}</div><div class="s">${esc(a.bloqueio ? 'Bloqueio' : procNames(a.procedimentos) || a.obs || 'Consulta')}</div></div>${a.bloqueio ? '' : statusPill(a.status)}</div>`);
+      out.push(`<div class="ini-ev ${a.id === prox?.id ? 'prox' : ''} ${a.status === 'Atendido' ? 'feito' : ''}" onclick="App.editAppt('${a.id}')"><span class="h">${a.hora}</span><span class="d ${stCls(a.status)}"></span><div class="grow"><div class="t">${esc(a.bloqueio ? (a.obs || 'Horário bloqueado') : p?.nome || '—')}${!a.bloqueio && alergiaAlerta(p) ? `<span class="ini-al" title="Tem alerta clínico">${icon('alert', 15)}</span>` : ''}</div><div class="s">${esc(a.bloqueio ? 'Bloqueio' : procNames(a.procedimentos) || a.obs || 'Consulta')}</div></div>${a.bloqueio ? "" : Agenda.pill(a)}</div>`);
       cur = Math.max(cur, this.fim(a));
     });
     if (util) { const f = hm2min(ag.fim); if (ags.length) linhaAgora(f); livre(cur, f); }
