@@ -76,7 +76,6 @@ const Cloud = {
     this.meta = (await DB.req(DB.db.transaction('sombra').objectStore('sombra').get('_meta'))) || { id: '_meta' };
     const sig = COLS.join();
     if (this.meta.cols !== sig) { this.meta.cols = sig; this.meta.lo = ''; this.meta.pg = null; } // esta versão conhece coleções novas: relê tudo
-    if (!this.meta.dono && this.sess?.uid) this.meta.dono = this.sess.uid;
     await this.salvarMeta();
     try { this._canal = new BroadcastChannel('clinica-studio'); this._canal.onmessage = e => this.deOutraAba(e.data); } catch {}
     addEventListener('storage', e => { if (e.key !== 'cs_conta') return; this.load(); if (!this.sess) this.venceu(); });
@@ -142,6 +141,7 @@ const Cloud = {
       throw e;
     }
   },
+  vinculado() { return !!this.sess && this.meta.dono === this.sess.uid; },
   cota() { return Math.max(0, (+localStorage.getItem('cs_cota') || 0) - Date.now()); },
 
   /* ---------- gravação local ---------- */
@@ -364,7 +364,7 @@ const Cloud = {
     this._ciclo = comTrava(); try { return await this._ciclo; } finally { this._ciclo = null; }
   },
   async sync({ forcar = false } = {}) {
-    if (!this.on() || Gate.el) return;
+    if (!this.on() || Gate.el || !this.vinculado()) return; // conta ainda não confirmada para este aparelho: não envia nem recebe
     if (this.busy) { this.again = true; return; }
     if (!navigator.onLine) { this.setStatus('offline'); return; }
     if (this.cota() && !forcar) { this.setStatus('cota'); return; }

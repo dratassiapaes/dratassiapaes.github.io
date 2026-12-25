@@ -19,6 +19,8 @@ function alergiaAlerta(p) {
   if (r.diabetes?.v === 'S') a.push('<b>Diabetes</b>');
   if (r.hipertensao?.v === 'S') a.push('<b>Hipertensão</b>');
   if (r.anestesia?.v === 'S') a.push(`<b>Reação à anestesia:</b> ${esc(r.anestesia.d || '')}`);
+  if (r.osteoporose?.v === 'S') a.push(`<b>Remédio para osteoporose/ossos:</b> ${esc(r.osteoporose.d || 'sim (ver anamnese)')}`);
+  if (r.cancer?.v === 'S') a.push(`<b>Quimioterapia/radioterapia:</b> ${esc(r.cancer.d || 'sim (ver anamnese)')}`);
   return a.length ? `<div class="alert err">${icon('alert')}<div>${a.join(' · ')}</div></div>` : '';
 }
 /* Exemplos extras: cada módulo acrescenta os seus; loadDemo() executa todos. */

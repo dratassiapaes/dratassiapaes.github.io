@@ -36,6 +36,7 @@ const Atualizador = {
     // a tela de entrada ou de bloqueio cobre tudo antes de qualquer dado aparecer
     if (Cloud.enabled() && !Cloud.sess) Gate.show();
     else if (Cloud.sess && localStorage.getItem('cs_trocar')) Gate.trocar();
+    else if (Cloud.enabled() && !Cloud.vinculado()) { Cloud.logout(); Gate.show('Entre de novo para terminar de conectar este aparelho.'); } // a entrada foi interrompida antes de vincular os dados à conta
     else if (S().pin) Lock.show();
     buildShell(); render();
     window.addEventListener('hashchange', render);
