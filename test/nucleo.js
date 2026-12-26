@@ -1,0 +1,25 @@
+// Núcleo: dinheiro digitado à brasileira, sair sem salvar, toque duplo, avisos e rascunho. uso: node test/nucleo.js <pastaDaBuild>
+const { abrir } = require('./harness'); const dir = process.argv[2] || '.'; let ruins = 0; const ok = (c, m, x) => { if (!c) ruins++; console.log(c ? '  ✓' : '  ✗', m, c || x === undefined ? '' : JSON.stringify(x)); };
+(async () => {
+  await Promise.all(['ipad', 'iphone'].map(async vp => {
+    const t = await abrir({ dir, viewport: vp, toqueDuplo: true }), p = t.page; p.setDefaultTimeout(6000); const M = '#modals .overlay:last-child ';
+    const casos = [['1.500', 1500], ['1.500,50', 1500.5], ['1500', 1500], ['1500,5', 1500.5], ['1500.50', 1500.5], ['R$ 2.000,00', 2000], ['12.345.678,9', 12345678.9], ['0,01', .01], ['7.5', 7.5]];
+    for (const [txt, val] of casos) {
+      await p.evaluate(() => { window.__v = null; UI.modal({ title: 'x', body: F.money('Valor (R$)', 'valor', ''), actions: [{ label: 'Salvar', cls: 'primary', onClick: m => { window.__v = F.read(m).valor; } }] }); });
+      await p.locator(M + '[name=valor]').pressSequentially(txt); const dica = await p.textContent(M + '.din-v'); await p.locator(M + '.modal-f .btn').click(); const v = await p.evaluate(() => window.__v);
+      ok(v === val && dica.replace(/\s/g, ' ') === 'R$ ' + val.toLocaleString('pt-BR', { minimumFractionDigits: 2 }).replace(/\s/g, ' '), `${vp}: "${txt}" vale ${val} e mostra ${dica}`, [v, dica]); await p.waitForTimeout(460);
+    }
+    await p.evaluate(() => { window.__v = 'nada'; UI.modal({ title: 'x', body: F.money('Valor', 'valor', 1500), actions: [{ label: 'Salvar', cls: 'primary', onClick: m => { window.__v = F.read(m).valor; } }] }); });
+    ok(await p.inputValue(M + '[name=valor]') === '1.500,00', `${vp}: valor guardado aparece como 1.500,00`); await p.fill(M + '[name=valor]', '12a'); await p.locator(M + '.modal-f .btn').click(); ok(await p.evaluate(() => window.__v) === 'nada' && await p.locator(M + '.modal').count() === 1, `${vp}: texto que não é valor não deixa salvar`);
+    await p.click(M + '[data-x]'); await p.waitForTimeout(200); ok(/Sair sem salvar/.test(await p.textContent(M + '.modal')), `${vp}: X pergunta antes de descartar`); await p.waitForTimeout(460); await p.locator(M + '.btn', { hasText: 'Sair sem salvar' }).click(); await p.waitForTimeout(460); ok(!(await p.locator('#modals .overlay').count()), `${vp}: e sai quando confirmo`);
+    // toque duplo: o segundo não atinge o que está atrás
+    await p.evaluate(() => { window.__atras = 0; const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:90'; d.id = 'atras'; d.onclick = () => window.__atras++; document.body.appendChild(d); UI.modal({ title: 'x', body: 'y', actions: [{ label: 'Salvar', cls: 'primary', onClick() {} }] }); }); await p.waitForTimeout(300);
+    const b = await p.locator(M + '.modal-f .btn').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await p.mouse.click(x, y); await p.waitForTimeout(90); await p.mouse.click(x, y); ok(await p.evaluate(() => window.__atras) === 0, `${vp}: toque duplo não atravessa a janela`); await p.waitForTimeout(500); await p.mouse.click(x, y); ok(await p.evaluate(() => window.__atras) === 1, `${vp}: depois disso o toque volta a valer`); await p.evaluate(() => document.getElementById('atras').remove());
+    const n = await p.evaluate(() => { $('#toasts').innerHTML = ''; UI.toast('erro 1', 'err'); UI.toast('erro 1', 'err'); UI.toast('erro 2', 'err'); UI.toast('erro 3', 'err'); const a = $$('#toasts .toast').length; UI.toast('Salvo'); return [a, $$('#toasts .toast').map(x => x.textContent)]; }); ok(n[0] <= 2 && n[1].join() === 'Salvo', `${vp}: avisos não empilham`, n);
+    await p.evaluate(() => Rasc.guardar('teste', 'a', { x: 1 })); await p.reload(); await p.waitForSelector('#main'); ok(await p.evaluate(() => Rasc.ler('teste', 'a')?.x === 1 && Rasc.ler('teste', 'b') === null), `${vp}: rascunho sobrevive a recarregar`);
+    const g = await p.evaluate(async () => { for (let i = 0; i < 1500; i++) DB.put('patients', { id: 'lote' + i, nome: 'P ' + i, tags: [] }); const curso = Cloud._emCurso, bem = await Cloud.gravado(); return [curso, bem, Cloud._emCurso, await DB.req(DB.db.transaction('patients').objectStore('patients').getAllKeys()).then(l => l.filter(x => /^lote/.test(x)).length)]; }); ok(g[0] === 1500 && g[1] && g[2] === 0 && g[3] === 1500, `${vp}: espera a gravação de muitos registros terminar`, g);
+    const g2 = await p.evaluate(async () => { const o = Cloud.gravado(); DB.db.close(); DB.put('patients', { id: 'reabre', nome: 'R', tags: [] }); const b = await Cloud.gravado(); return [b, Cloud._emCurso, !!(await DB.req(DB.db.transaction('patients').objectStore('patients').get('reabre')))]; }); ok(g2[0] && !g2[1] && g2[2], `${vp}: banco derrubado pelo sistema: reabre e grava`, g2);
+    ok(!t.erros.length, `${vp}: sem erros`, t.erros); await t.fechar();
+  }));
+  console.log(ruins ? ruins + ' problema(s)' : 'TUDO OK'); process.exit(ruins ? 1 : 0);
+})();

@@ -1,0 +1,14 @@
+// Recepção entrega a anamnese em branco; devolução sai do recebido no Início. uso: node test/entrega.js <pastaDaBuild>
+const { abrir } = require('./harness'); const dir = process.argv[2] || '.'; let ruins = 0; const ok = (c, m, x) => { if (!c) ruins++; console.log(c ? '  ✓' : '  ✗', m, c || x === undefined ? '' : JSON.stringify(x)); };
+(async () => {
+  const t = await abrir({ dir }), p = t.page;
+  const r = await p.evaluate(async () => {
+    const x = DB.put('patients', { nome: 'Zilda Teste', nascimento: '1980-01-01', ativo: true, anamnese: { data: '2026-01-01', em: '2026-01-01T10:00:00Z', r: { alergia: { v: 'S', d: 'penicilina' }, gestante: { v: 'N' } }, meds: [{ nome: 'Losartana' }], obs: 'segredo' } }), o = {};
+    S().equipe = { recepcao: { ativo: true, nome: 'Ana', pin: 'y', ve: {} } }; Perfil.atual = 'recepcao'; Anam.abrir(x.id, true); o.rec = JSON.stringify([Anam.st.r, Anam.st.meds, Anam.st.obs]); o.tela = Anam.el.textContent;
+    Anam.st.r = { alergia: { v: 'N' } }; Anam.st.mudou = true; Anam.gravaJa(); Anam.abrir(x.id, true); o.volta = Anam.st.r.alergia?.v; await Anam.salvar(); const d = DB.get('patients', x.id); o.hist = d.anamneseHist?.[0]?.r.alergia.d; o.tar = DB.all('tasks').filter(k => k.pacienteId === x.id).map(k => k.titulo + '|' + k.prioridade); Anam.fechar();
+    Perfil.atual = 'dentista'; Anam.abrir(x.id, true); o.dent = Object.keys(Anam.st.r).length; Anam.fechar(); return o;
+  });
+  ok(r.rec === '[{},[],""]' && !/penicilina|segredo/.test(r.tela), 'recepção entrega em branco', r.rec); ok(r.volta === 'N', 'fechou no meio: o que o paciente digitou agora volta'); ok(r.hist === 'penicilina', 'a versão anterior fica no histórico'); ok(r.tar.length === 1 && /era “sim”/.test(r.tar[0]), 'a dentista recebe a tarefa de conferir', r.tar); ok(r.dent > 0, 'pela dentista, as respostas continuam vindo preenchidas');
+  const f = await p.evaluate(() => { const le = () => { const e = document.createElement('div'); e.innerHTML = Ini.numeros(); return $$('.kpi .val', e).slice(0, 2).map(x => dinheiro(x.textContent.replace('R$', ''))); }; localStorage.removeItem('ini_oculto'); const a = le(), x = DB.put('transactions', { tipo: 'receita', descricao: 'z', valor: 500, vencimento: todayISO(), pagoEm: todayISO(), forma: 'Pix' }); DB.put('transactions', { tipo: 'despesa', descricao: 'dev', valor: 200, vencimento: todayISO(), pagoEm: todayISO(), devolucaoDe: x.id }); return [a, le()]; });
+  ok(Math.abs(f[1][0] - f[0][0] - 300) < .01 && Math.abs(f[1][1] - f[0][1] - 300) < .01, 'Início: recebido e sobra descontam a devolução uma vez', f); ok(!t.erros.length, 'sem erros', t.erros); await t.fechar(); console.log(ruins ? ruins + ' problema(s)' : 'TUDO OK'); process.exit(ruins ? 1 : 0);
+})().catch(e => { console.log('  ✗ parou:', e.message.slice(0, 300)); process.exit(1); });

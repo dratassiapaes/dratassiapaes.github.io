@@ -1,7 +1,7 @@
 /* ================= Adaptadores de nuvem =================
    02-sync.js cuida de junção, sombra e pendências sem saber qual é o servidor; aqui ficam só as diferenças.
    Cada adaptador tem: pronto, entrar, renovar, senhaNova, sair, esqueci, ler, buscar, montar, enviar, vazia.
-   Um registro lido é { col, id, deleted, data, seq, ed, em, tam }: seq cresce a cada gravação; ed é a hora da edição. */
+   Um registro lido é { col, id, deleted, data, seq, ed, em, tam }: seq cresce a cada gravação; ed é a hora da edição; de, só na nuvem nova, diz de onde partiu (Cloud.ehMarco). */
 const Rede = {
   async pedir(url, opt = {}, ms = 40000) {
     const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms); // sem isto, um pedido travado parava a sincronização
@@ -119,11 +119,11 @@ const Nuvens = {
     // hora do servidor com 9 casas, para comparar como texto
     hora: t => t ? t.replace(/(?:\.(\d+))?Z$/, (m, d) => '.' + (d || '').padEnd(9, '0') + 'Z') : '',
     nomeDoc(C, k) { return `${this.casa(C)}/registros/${k.replace(/[\/%]/g, encodeURIComponent)}`; },
-    deDoc(d) { const f = d.fields || {}, n = x => +(f[x]?.integerValue || 0); return { col: f.col?.stringValue || '', id: f.id?.stringValue || '', deleted: !!f.del?.booleanValue, txt: f.dados?.stringValue || '', em: this.hora(f.em?.timestampValue || d.updateTime), ed: n('ed'), h: f.h?.stringValue || '', n: n('n'), tam: n('tam'), seq: this.hora(d.updateTime), nome: d.name }; },
+    deDoc(d) { const f = d.fields || {}, n = x => +(f[x]?.integerValue || 0); return { col: f.col?.stringValue || '', id: f.id?.stringValue || '', deleted: !!f.del?.booleanValue, txt: f.dados?.stringValue || '', em: this.hora(f.em?.timestampValue || d.updateTime), ed: n('ed'), de: n('de'), h: f.h?.stringValue || '', n: n('n'), tam: n('tam'), seq: this.hora(d.updateTime), nome: d.name }; },
     // junta as partes e confere o conteúdo. O que não conferir fica anotado para nova tentativa: nunca some em silêncio
     async completar(C, rows) {
       const s = DB.db.transaction('sombra').objectStore('sombra'), sh = await Promise.all(rows.map(r => DB.req(s.get(r.col + '|' + r.id)))), out = [], tx = new Map();
-      rows = rows.filter((r, i) => !(sh[i]?.seq >= r.seq)); // já conhecidos: não baixa de novo
+      rows = rows.filter((r, i) => C.ehMarco(r) || !(sh[i]?.seq >= r.seq)); // já conhecidos: não baixa de novo
       const pedacos = rows.flatMap(r => r.deleted || !COLS.includes(r.col) ? [] : Array.from({ length: r.n }, (_, i) => `${r.nome}/partes/${r.h}_${i}`));
       for (let i = 0; i < pedacos.length; i += 8) for (const x of (await this.api(C, this.raiz() + ':batchGet', { documents: pedacos.slice(i, i + 8) })) || []) if (x.found) tx.set(x.found.name, x.found.fields?.t?.stringValue || '');
       C.meta.refazer ||= [];
@@ -160,7 +160,7 @@ const Nuvens = {
       Object.assign(b, { h, n: pt.length, tam: bytes(txt) });
       b.partes = pt.map((t, i) => ({ update: { name: `${nome}/partes/${h}_${i}`, fields: { t: T(t) } } }));
       b.sobra = b.sh?.n && b.sh.h !== h ? Array.from({ length: b.sh.n }, (_, i) => ({ delete: `${nome}/partes/${b.sh.h}_${i}` })) : [];
-      b.principal = { update: { name: nome, fields: { col: T(b.col), id: T(b.oid), del: { booleanValue: !b.data }, dados: T(pt.length ? '' : txt), h: T(h), n: I(pt.length), tam: I(b.tam), ed: I(b.t + (C.sess?.skew || 0)) } }, updateTransforms: [{ fieldPath: 'em', setToServerValue: 'REQUEST_TIME' }], currentDocument: b.sh?.seq ? { updateTime: b.sh.seq } : { exists: false } };
+      b.principal = { update: { name: nome, fields: { col: T(b.col), id: T(b.oid), del: { booleanValue: !b.data }, dados: T(pt.length ? '' : txt), h: T(h), n: I(pt.length), tam: I(b.tam), ed: I(b.ed ?? b.t + (C.sess?.skew || 0)), ...(b.de ? { de: I(b.de) } : {}) } }, updateTransforms: [{ fieldPath: 'em', setToServerValue: 'REQUEST_TIME' }], currentDocument: b.sh?.seq ? { updateTime: b.sh.seq } : { exists: false } };
       b.pesos = b.partes.map(bytes); b.peso = b.pesos.reduce((a, x) => a + x, 0) + bytes(b.principal); b.q = 1 + b.partes.length + b.sobra.length;
     },
     async enviar(C, l, confirma) {

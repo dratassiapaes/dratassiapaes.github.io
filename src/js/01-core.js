@@ -4,14 +4,36 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const js = s => esc(JSON.stringify(String(s ?? '')));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const brl = v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const numBR = v => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+const FMT_BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }), FMT_NUM = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }); // criar o formato a cada valor deixava listas grandes lentas
+const brl = v => FMT_BRL.format(Number(v) || 0);
+const numBR = v => FMT_NUM.format(Number(v) || 0);
 const num = v => { if (typeof v === 'number') return v; let s = String(v ?? '').trim(); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); return parseFloat(s) || 0; };
+/* Dinheiro digitado à brasileira: "1.500" e "1500" são mil e quinhentos; "1.500,50", "1500,5" e "1500.50" também valem.
+   Devolve '' para vazio e NaN para o que não é número. Use sempre isto (e não num) para ler campo de valor em R$. */
+const dinheiro = v => {
+  if (typeof v === 'number') return v;
+  let t = String(v ?? '').replace(/R\$|\s/g, ''); if (!t) return '';
+  if (!/^-?[\d.,]*\d[\d.,]*$/.test(t)) return NaN;
+  if (t.includes(',')) { if (!/^-?[\d.]*,\d*$/.test(t)) return NaN; t = t.replace(/\./g, '').replace(',', '.'); }
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+  else if (!/^-?\d*\.?\d{0,2}$/.test(t)) return NaN;
+  return Math.round(parseFloat(t) * 100) / 100;
+};
+// valor do jeito que aparece dentro do campo: 1.500,00
+const dinTxt = v => { const n = dinheiro(v); return n === '' || Number.isNaN(n) ? '' : n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+/* Rascunho que sobrevive a recarregar ou fechar o app. Fica só neste aparelho e vence em 7 dias. */
+const Rasc = {
+  _k: (tipo, id) => `cs_rasc|${tipo}|${id || 'novo'}`,
+  guardar(tipo, id, dados) { try { localStorage.setItem(this._k(tipo, id), JSON.stringify({ em: Date.now(), dados })); } catch (e) { console.warn('rascunho', e.name); } },
+  ler(tipo, id) { try { const r = JSON.parse(localStorage.getItem(this._k(tipo, id))); if (r && Date.now() - r.em < 7 * 864e5) return r.dados; } catch {} this.apagar(tipo, id); return null; },
+  apagar(tipo, id) { localStorage.removeItem(this._k(tipo, id)); },
+  limpar() { Object.keys(localStorage).filter(k => k.startsWith('cs_rasc|')).forEach(k => localStorage.removeItem(k)); },
+};
 const sum = (arr, k) => arr.reduce((s, x) => s + (Number(k ? x[k] : x) || 0), 0);
 const digits = s => String(s || '').replace(/\D/g, '');
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const todayISO = () => iso(new Date());
-const parseISO = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
+const parseISO = s => { if (typeof s === 'string' && s.length === 10 && s[4] === '-' && s[7] === '-') { const y = +s.slice(0, 4), m = +s.slice(5, 7), d = +s.slice(8); if (y > 99 && m && d) return new Date(y, m - 1, d); } const [y, m, d] = String(s).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
 const fmtDate = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
 const addDays = (s, n) => { const d = parseISO(s); d.setDate(d.getDate() + n); return iso(d); };
 const addMonths = (s, n) => { const d = parseISO(s); const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(day, last)); return iso(d); };
@@ -22,6 +44,7 @@ const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sáb
 const DIAS_C = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const dataExtenso = s => { const d = parseISO(s); return `${d.getDate()} de ${MESES[d.getMonth()].toLowerCase()} de ${d.getFullYear()}`; };
 const fmtDiaSemana = s => { const d = parseISO(s); return `${DIAS[d.getDay()]}, ${d.getDate()} de ${MESES[d.getMonth()].toLowerCase()}`; };
+const fmtDT = s => s ? new Date(s).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
 const idade = nasc => { if (!nasc) return ''; const n = parseISO(nasc), h = new Date(); let a = h.getFullYear() - n.getFullYear(); const m = h.getMonth() - n.getMonth(); if (m < 0 || (m === 0 && h.getDate() < n.getDate())) a--; return a; };
 const hm2min = s => { const [h, m] = String(s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
 const min2hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -123,11 +146,11 @@ const icon = (n, s = 20, sw = 1.8) => `<svg class="ic" data-i="${n}" aria-hidden
 
 /* ================= Banco de dados (IndexedDB) ================= */
 const COLS = ['patients', 'appointments', 'procedures', 'budgets', 'transactions', 'products', 'stockMoves', 'records', 'documents', 'facemaps', 'photos', 'settings',
-  'waitlist', 'tasks', 'plans', 'perio', 'packages', 'labs', 'sterilizations', 'leads', 'surveys', 'suppliers', 'cashClosings'];
+  'waitlist', 'tasks', 'plans', 'perio', 'packages', 'labs', 'sterilizations', 'leads', 'surveys', 'suppliers', 'cashClosings', 'logs'];
 const LAZY = ['photos'];
 const DB = {
   db: null, cache: {},
-  open(versao = 4) {
+  open(versao = 5) {
     return new Promise((res, rej) => {
       const r = indexedDB.open('clinica-studio', versao || undefined);
       r.onupgradeneeded = () => {
@@ -147,7 +170,7 @@ const DB = {
   },
   req(r) { return new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
   done(tx) { return new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); }); },
-  async loadAll() { for (const c of COLS) this.cache[c] = LAZY.includes(c) ? [] : await this.req(this.db.transaction(c).objectStore(c).getAll()); },
+  async loadAll() { for (const c of COLS) this.cache[c] = LAZY.includes(c) ? [] : await this.req(this.db.transaction(c).objectStore(c).getAll()); this.cache.products.forEach(p => Lote.inicia(p)); },
   all(c) { return this.cache[c]; },
   _ix: {},
   // índice código → posição; refeito sozinho quando a lista muda por fora (sincronização, exclusão)
@@ -163,6 +186,7 @@ const DB = {
   put(c, obj) {
     if (!obj.id) obj.id = uid();
     obj.atualizadoEm = new Date().toISOString();
+    if (c === 'products') Lote.antesDeGravar(obj, this.get(c, obj.id));
     this._cachePut(c, obj);
     Cloud.gravar(c, obj.id, obj); // grava o registro e a pendência de envio juntos
     return obj;
@@ -195,16 +219,20 @@ const S = () => DB.get('settings', 'main');
 const saveS = () => DB.put('settings', S());
 const pac = id => DB.get('patients', id);
 const pacNome = id => (pac(id) || {}).nome || '—';
-const proc = id => DB.get('procedures', id);
+// procedimento de fábrica que saiu porque a clínica já tinha o dela: quem apontava para ele encontra o da clínica, pelo nome
+const proc = id => DB.get('procedures', id) || (String(id).startsWith('pf-') ? DB.all('procedures').find(p => procCod(p.nome) === id) || procDeFab(id) : undefined);
 
 /* ================= UI ================= */
 const UI = {
   toast(msg, type = 'ok') {
+    // no máximo dois avisos; o que deu certo substitui o erro anterior, e aviso repetido não empilha
+    const vs = $$('#toasts .toast'); vs.forEach(x => { if (x.textContent === msg || (type !== 'err' && x.classList.contains('err'))) x.remove(); }); $$('#toasts .toast').slice(0, -1).forEach(x => x.remove());
     const t = document.createElement('div'); t.className = 'toast ' + type; t.setAttribute('role', type === 'err' ? 'alert' : 'status'); t.textContent = msg; $('#toasts').appendChild(t);
     requestAnimationFrame(() => t.classList.add('show'));
     setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, Math.max(type === 'err' ? 4000 : 2600, String(msg).length * 55));
   },
-  modal({ title, body = '', size = '', actions = [], left = [], onClose, onOpen }) {
+  // guarda: a própria janela já guarda rascunho ao fechar, então não precisa perguntar
+  modal({ title, body = '', size = '', actions = [], left = [], onClose, onOpen, guarda = false }) {
     const ov = document.createElement('div'); ov.className = 'overlay'; const tid = 'mt' + uid();
     ov.innerHTML = `<div class="modal ${size}" role="dialog" aria-modal="true" aria-labelledby="${tid}" tabindex="-1"><div class="modal-h"><h2 id="${tid}">${title}</h2><button type="button" class="btn ghost icon" data-x aria-label="Fechar">${icon('x')}</button></div><div class="modal-b">${body}</div>${(actions.length || left.length) ? '<div class="modal-f"></div>' : ''}</div>`;
     const m = ov.firstElementChild; m._onClose = onClose; m._volta = document.activeElement;
@@ -213,14 +241,14 @@ const UI = {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + (a.cls || ''); b.innerHTML = (a.icon ? icon(a.icon, 18) : '') + (a.label ? `<span>${a.label}</span>` : '');
       if (!a.label && a.icon) b.setAttribute('aria-label', a.title || UI.ROTULOS[a.icon] || 'Ação');
       // trava o botão enquanto a ação roda, para um toque duplo não gravar duas vezes
-      b.onclick = async () => { if (b._ocupado) return; b._ocupado = true; try { const r = await a.onClick?.(m); if (r !== false && !a.keep) UI.close(m); } finally { b._ocupado = false; } };
+      b.onclick = async () => { if (b._ocupado) return; if (!/ghost|danger/.test(a.cls || '') && $('input.din-ruim', m)) { UI.toast('Confira o valor em reais: não entendi o que foi digitado', 'err'); $('input.din-ruim', m).focus(); return; } b._ocupado = true; try { const r = await a.onClick?.(m); if (r !== false && !a.keep) UI.close(m); } finally { b._ocupado = false; } };
       return b;
     };
     if (foot) {
       if (left.length) { const l = document.createElement('div'); l.className = 'btns left'; left.forEach(a => l.appendChild(mk(a))); foot.appendChild(l); }
       actions.forEach(a => foot.appendChild(mk(a)));
     }
-    $('[data-x]', m).onclick = () => UI.close(m);
+    m._guarda = guarda; $('[data-x]', m).onclick = () => UI.tryClose(m);
     ov.addEventListener('mousedown', e => { ov._down = e.target === ov; });
     ov.addEventListener('click', e => { if (e.target === ov && ov._down) UI.tryClose(m); ov._down = false; });
     // marca o formulário como alterado (campo de busca não conta)
@@ -242,15 +270,15 @@ const UI = {
   },
   close(m) {
     const ov = m ? m.closest('.overlay') : $('#modals .overlay:last-child');
-    if (!ov) return; const md = ov.firstElementChild; ov.remove();
+    if (!ov) return; const md = ov.firstElementChild; ov.remove(); UI._fechou = { t: performance.now(), p: UI._toque };
     if (!$('#modals .overlay')) document.documentElement.classList.remove('tem-modal');
     if (md._volta?.isConnected) md._volta.focus({ preventScroll: true });
     md._onClose?.();
   },
-  // fechamento "sem querer" (toque fora ou Esc): pergunta antes se há algo digitado
+  // fechamento "sem querer" (X, toque fora ou Esc): pergunta antes se há algo digitado
   async tryClose(m) {
     m = m || $('#modals .overlay:last-child')?.firstElementChild; if (!m) return;
-    if (m._alterado && !(await UI.confirm('O que você preencheu nesta janela ainda não foi salvo.', { title: 'Sair sem salvar?', ok: 'Sair sem salvar', cancel: 'Continuar editando', danger: true }))) return;
+    if (m._alterado && !m._guarda && !(await UI.confirm('O que você preencheu nesta janela ainda não foi salvo.', { title: 'Sair sem salvar?', ok: 'Sair sem salvar', cancel: 'Continuar editando', danger: true }))) return;
     UI.close(m);
   },
   confirm(msg, { ok = 'Confirmar', danger = false, title = 'Confirmar', cancel = 'Cancelar' } = {}) {
@@ -267,9 +295,19 @@ const UI = {
   // completa a acessibilidade do que cada tela desenha: rótulos e itens clicáveis alcançáveis pelo teclado
   acessibilidade(root = document) {
     $$('button:not([aria-label]),a.btn:not([aria-label])', root).forEach(b => { if (b.textContent.trim() || b.title) return; const i = $('[data-i]', b)?.dataset.i; if (i) b.setAttribute('aria-label', UI.ROTULOS[i] || 'Abrir'); });
-    $$('div[onclick]:not([tabindex]),tr[onclick]:not([tabindex]),span[onclick]:not([tabindex])', root).forEach(d => { d.tabIndex = 0; if (d.tagName !== 'TR' && !$('button,a', d)) d.setAttribute('role', 'button'); });
+    $$('div[onclick]:not([tabindex]),tr[onclick]:not([tabindex]),span[onclick]:not([tabindex])', root).forEach(d => { d.tabIndex = 0; if (d.tagName !== 'TR' && !d.hasAttribute('role') && !$('button,a,input,select,textarea,[role=button],[onclick],[tabindex]', d)) d.setAttribute('role', 'button'); });
   },
 };
+// o segundo toque de um toque duplo não atravessa a janela que acabou de fechar
+UI.toqueDuplo = 350; // milissegundos
+document.addEventListener('click', e => {
+  if (!e.isTrusted || !e.detail) return; const f = UI._fechou, p = { x: e.clientX, y: e.clientY };
+  if (f?.p && performance.now() - f.t < UI.toqueDuplo && Math.hypot(p.x - f.p.x, p.y - f.p.y) < 30) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  UI._toque = p;
+}, true);
+// dinheiro: mostra ao lado do nome como o app entendeu e arruma o campo ao sair dele
+document.addEventListener('input', e => { const i = e.target; if (!i.matches?.('[data-din]')) return; const v = $('.din-v', i.closest('.fld') || i.parentElement), n = dinheiro(i.value); i.classList.toggle('din-ruim', Number.isNaN(n)); if (v) { v.textContent = Number.isNaN(n) ? 'valor inválido' : n === '' ? '' : brl(n); v.classList.toggle('err-t', Number.isNaN(n)); } }, true);
+document.addEventListener('focusout', e => { const i = e.target; if (!i.matches?.('[data-din]') || i.readOnly) return; const n = dinheiro(i.value); if (n !== '' && !Number.isNaN(n)) i.value = dinTxt(n); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('.viewer') && !$('.lock') && $('#modals .overlay')) { e.preventDefault(); e.stopImmediatePropagation(); UI.tryClose(); return; }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('div[onclick],tr[onclick],span[onclick]')) { e.preventDefault(); e.target.click(); }
@@ -282,7 +320,9 @@ const F = {
   input(label, name, val = '', o = {}) {
     return this.wrap(label, `<input name="${name}" type="${o.type || 'text'}" value="${esc(val ?? '')}" ${o.ph ? `placeholder="${esc(o.ph)}"` : ''} ${o.attrs || ''}>`, o.col);
   },
-  money(label, name, val = '', o = {}) { return this.input(label, name, val === '' ? '' : val, { ...o, type: 'number', attrs: `step="0.01" min="0" inputmode="decimal" ${o.attrs || ''}` }); },
+  // atributos de campo de dinheiro, para os que são montados à mão: <input ${F.din}> lido com dinheiro(i.value)
+  din: 'type="text" inputmode="decimal" autocomplete="off" data-din',
+  money(label, name, val = '', o = {}) { return this.wrap(`${label} <em class="din-v" aria-live="polite"></em>`, `<input name="${name}" ${this.din} value="${esc(dinTxt(val))}" placeholder="${esc(o.ph || '0,00')}" ${o.attrs || ''}>`, o.col); },
   phone(label, name, val = '', o = {}) { return this.input(label, name, val, { ...o, type: 'tel', attrs: `inputmode="tel" oninput="this.value=maskPhone(this.value)" ${o.attrs || ''}` }); },
   textarea(label, name, val = '', o = {}) { return this.wrap(label, `<textarea name="${name}" rows="${o.rows || 3}" ${o.ph ? `placeholder="${esc(o.ph)}"` : ''} ${o.attrs || ''}>${esc(val ?? '')}</textarea>`, o.col); },
   select(label, name, opts, val = '', o = {}) {
@@ -300,6 +340,7 @@ const F = {
       let v;
       if (i.type === 'checkbox') v = i.checked;
       else if (i.type === 'radio') { if (!i.checked) { if (!(n.split('.').reduce((a, p) => a?.[p], o))) setPath(o, n, ''); return; } v = i.value; }
+      else if ('din' in i.dataset) { v = dinheiro(i.value); if (Number.isNaN(v)) v = ''; }
       else if (i.type === 'number') v = i.value === '' ? '' : num(i.value);
       else v = i.value.trim();
       setPath(o, n, v);
@@ -307,18 +348,32 @@ const F = {
     return o;
   },
 };
+// Escolha de paciente: um campo só. A lista nativa continua por baixo (é ela que guarda o valor e avisa a mudança).
 function patientSelect(name, selected = '', col = '') {
   const ps = DB.all('patients').filter(p => p.ativo !== false || p.id === selected).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   const opts = ps.map(p => `<option value="${p.id}" ${p.id === selected ? 'selected' : ''}>${esc(p.nome)}${p.celular ? ' · ' + esc(p.celular) : ''}</option>`).join('');
-  return `<div class="fld psel ${col}"><span>Paciente</span><div style="display:flex;gap:6px"><input type="search" placeholder="Digite nome ou celular" aria-label="Buscar paciente" autocomplete="off" data-skip style="flex:1" oninput="filterPatientSelect(this)" onkeydown="if(event.key==='Enter'){event.preventDefault();$('.psel-l button',this.closest('.fld'))?.click()}"><button type="button" class="btn icon" title="Cadastrar novo paciente" onclick="App.quickPatient(this)">${icon('plus')}</button></div><div class="psel-l hide"></div><select name="${name}" aria-label="Paciente escolhido" style="margin-top:6px"><option value="">Nenhum paciente escolhido</option>${opts}</select></div>`;
+  return `<div class="fld psel ${col} ${selected && DB.get('patients', selected) ? 'tem' : ''}"><span>Paciente</span><div class="psel-c">${pselCartao(selected)}</div><div class="psel-b"><input type="search" placeholder="Digite nome ou celular" aria-label="Buscar paciente" autocomplete="off" data-skip onfocus="filterPatientSelect(this)" oninput="filterPatientSelect(this)" onkeydown="if(event.key==='Enter'){event.preventDefault();if(this.value.trim())$('.psel-l button',this.closest('.fld'))?.click()}"><button type="button" class="btn" title="Cadastrar novo paciente" onclick="App.quickPatient(this)">${icon('plus', 18)} Cadastrar</button></div><div class="psel-l hide"></div><select name="${name}" class="psel-v" tabindex="-1" aria-hidden="true" onchange="pselMostra(this)"><option value="">Nenhum paciente escolhido</option>${opts}</select></div>`;
 }
-// mostra as opções enquanto digita; o paciente só muda quando a pessoa toca no nome
+function pselCartao(id) {
+  const p = id && DB.get('patients', id); if (!p) return ''; const r = anamRisco(p).alergia, al = r?.v === 'S' && Perfil.pode('prontuario') ? r.d || 'sim (ver anamnese)' : '';
+  return `${avatarHTML(p)}<div class="grow"><b>${esc(p.nome)}</b><small>${[p.nascimento && idade(p.nascimento) + ' anos', p.celular].filter(Boolean).map(esc).join(' · ') || 'Sem celular cadastrado'}</small>${al ? `<small class="psel-al">${icon('alert', 14)} Alergia: ${esc(al)}</small>` : ''}</div><button type="button" class="btn sm" onclick="pselTroca(this)">Trocar</button>`;
+}
+function pselMostra(sel) { const f = sel.closest('.psel'), h = pselCartao(sel.value); f.classList.toggle('tem', !!h); $('.psel-c', f).innerHTML = h; }
+// Trocar: a escolha sai de verdade, e quem estava escolhido volta como primeira opção
+function pselTroca(b) {
+  const f = b.closest('.psel'), sel = $('select', f), i = $('input[type=search]', f); f.dataset.ant = sel.value; sel.value = ''; sel.dispatchEvent(new Event('change', { bubbles: true })); i.value = ''; i.focus(); filterPatientSelect(i);
+}
+// mostra as opções enquanto digita; o paciente só muda quando a pessoa toca no nome. Sem nada digitado: quem está na agenda de hoje
 function filterPatientSelect(inp) {
-  const f = inp.closest('.fld'), sel = $('select', f), l = $('.psel-l', f), q = norm(inp.value).trim(), d = digits(inp.value);
-  l.classList.toggle('hide', !q); if (!q) return;
-  const r = [...sel.options].filter(o => o.value && (q.split(/\s+/).every(w => norm(o.textContent).includes(w)) || (d.length > 2 && digits(o.textContent).includes(d)))).slice(0, 6);
-  l.innerHTML = r.length ? r.map(o => `<button type="button" data-v="${esc(o.value)}">${esc(o.textContent)}</button>`).join('') : '<div class="muted small">Nenhum paciente com esse nome. Toque em + para cadastrar.</div>';
-  $$('button', l).forEach(b => b.onclick = () => { sel.value = b.dataset.v; inp.value = ''; l.classList.add('hide'); sel.dispatchEvent(new Event('change', { bubbles: true })); });
+  const f = inp.closest('.fld'), sel = $('select', f), l = $('.psel-l', f), q = norm(inp.value).trim(), d = digits(inp.value), op = [...sel.options].filter(o => o.value); let r, tit = '';
+  if (q) r = op.filter(o => q.split(/\s+/).every(w => norm(o.textContent).includes(w)) || (d.length > 2 && digits(o.textContent).includes(d))).slice(0, 6);
+  else {
+    const h = todayISO(), ids = [...new Set([f.dataset.ant, ...DB.all('appointments').filter(a => a.data === h && a.pacienteId && !/Cancelado|Faltou/.test(a.status)).sort((a, b) => a.hora.localeCompare(b.hora)).map(a => a.pacienteId)])];
+    r = ids.map(i => op.find(o => o.value === i)).filter(Boolean).slice(0, 5); tit = f.dataset.ant ? '' : 'Na agenda de hoje';
+  }
+  l.classList.toggle('hide', !q && !r.length); if (!q && !r.length) return;
+  l.innerHTML = (tit ? `<div class="psel-t">${tit}</div>` : '') + (r.length ? r.map(o => { const p = DB.get('patients', o.value); return `<button type="button" data-v="${esc(o.value)}">${avatarHTML(p)}<span><b>${esc(p?.nome || o.textContent)}</b><small>${[p?.nascimento && idade(p.nascimento) + ' anos', p?.celular].filter(Boolean).map(esc).join(' · ')}</small></span></button>`; }).join('') : '<div class="muted small">Nenhum paciente com esse nome. Toque em Cadastrar.</div>');
+  $$('button', l).forEach(b => b.onclick = () => { sel.value = b.dataset.v; inp.value = ''; f.dataset.ant = ''; l.classList.add('hide'); sel.dispatchEvent(new Event('change', { bubbles: true })); });
 }
 function procCheckList(name, selected = []) {
   const groups = {};
@@ -326,7 +381,7 @@ function procCheckList(name, selected = []) {
   return `<div class="checklist">${Object.keys(groups).sort().map(g => `<div class="grp">${esc(g)}</div>` + groups[g].sort((a, b) => a.nome.localeCompare(b.nome)).map(p => `<label class="chk"><input type="checkbox" name="${name}[]" value="${p.id}" data-preco="${p.preco || 0}" data-dur="${p.duracao || 0}" ${selected.includes(p.id) ? 'checked' : ''}><span style="flex:1">${esc(p.nome)}</span><span class="muted small">${brl(p.preco)}</span></label>`).join('')).join('') || '<div class="muted small" style="padding:10px 0">Cadastre procedimentos em Procedimentos.</div>'}</div>`;
 }
 const procOptions = () => DB.all('procedures').filter(p => p.ativo !== false).sort((a, b) => (a.categoria + a.nome).localeCompare(b.categoria + b.nome)).map(p => [p.id, `${p.nome} (${p.categoria})`]);
-const prodOptions = () => DB.all('products').sort((a, b) => a.nome.localeCompare(b.nome)).map(p => [p.id, `${p.nome} — saldo ${numBR(Stock.saldo(p))} ${p.unidade || ''}`]);
+const prodOptions = (atual = '') => DB.all('products').filter(p => p.ativo !== false || p.id === atual).sort((a, b) => a.nome.localeCompare(b.nome)).map(p => [p.id, p.nome]);
 
 /* ================= Assinatura ================= */
 function signaturePad(title = 'Assinatura') {
@@ -345,7 +400,7 @@ function signaturePad(title = 'Assinatura') {
     c.width = c.clientWidth * dpr; c.height = c.clientHeight * dpr;
     const ctx = c.getContext('2d'); ctx.scale(dpr, dpr); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1a1a2e';
     let drawing = false, lx = 0, ly = 0;
-    const pos = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / dpr / r.width, (e.clientY - r.top) * c.height / dpr / r.height]; }; // vale mesmo se girar o aparelho no meio
     c.onpointerdown = e => { drawing = true; c.setPointerCapture(e.pointerId); [lx, ly] = pos(e); e.preventDefault(); };
     c.onpointermove = e => {
       if (!drawing) return; const [x, y] = pos(e);
@@ -357,16 +412,29 @@ function signaturePad(title = 'Assinatura') {
 }
 
 /* ================= Impressão / PDF ================= */
-function docHeader() {
-  const c = S().clinica;
-  if (c.logoCompleto) return `<div class="phd brandhd"><img src="${c.logoCompleto}"><div>${c.cro ? esc(c.cro) + ' · ' : ''}${esc([c.endereco, c.cidade].filter(Boolean).join(' · '))}${c.telefone ? ' · ' + esc(c.telefone) : ''}${c.instagram ? ' · ' + esc(c.instagram) : ''}</div></div>`;
-  return `<div class="phd">${c.logo ? `<img src="${c.logo}">` : ''}<div><h2>${esc(c.nome)}</h2><div>${esc([c.titulo, c.profissional].filter(Boolean).join(' '))}${c.cro ? ' — ' + esc(c.cro) : ''}${c.especialidade ? ' · ' + esc(c.especialidade) : ''}</div><div>${esc([c.endereco, c.cidade].filter(Boolean).join(' · '))}${c.telefone ? ' · ' + esc(c.telefone) : ''}${c.instagram ? ' · ' + esc(c.instagram) : ''}</div></div></div>`;
+// c: dados da clínica guardados no documento quando ele foi assinado; sem isso, os atuais
+function docHeader(c = S().clinica) {
+  if (c.logoCompleto) return `<div class="phd brandhd"><img src="${esc(c.logoCompleto)}"><div>${c.cro ? esc(c.cro) + ' · ' : ''}${esc([c.endereco, c.cidade].filter(Boolean).join(' · '))}${c.telefone ? ' · ' + esc(c.telefone) : ''}${c.instagram ? ' · ' + esc(c.instagram) : ''}</div></div>`;
+  return `<div class="phd">${c.logo ? `<img src="${esc(c.logo)}">` : ''}<div><h2>${esc(c.nome)}</h2><div>${esc([c.titulo, c.profissional].filter(Boolean).join(' '))}${c.cro ? ' — ' + esc(c.cro) : ''}${c.especialidade ? ' · ' + esc(c.especialidade) : ''}</div><div>${esc([c.endereco, c.cidade].filter(Boolean).join(' · '))}${c.telefone ? ' · ' + esc(c.telefone) : ''}${c.instagram ? ' · ' + esc(c.instagram) : ''}</div></div></div>`;
 }
-function docFooter() { const c = S().clinica; return `<div class="foot">${esc(c.nome)}${c.documento ? ' · ' + esc(c.documento) : ''}${c.email ? ' · ' + esc(c.email) : ''}</div>`; }
-function profSig(assin) { const c = S().clinica; return `<div>${assin ? `<img src="${assin}">` : ''}${esc(c.profissional ? [c.titulo, c.profissional].filter(Boolean).join(' ') : 'Profissional')}<br>${esc(c.cro)}</div>`; }
-function printDoc(title, inner, { sigPaciente = null, pacienteNome = '', semAssinatura = false, assinaturaProf = null } = {}) {
-  const sig = semAssinatura ? '' : `<div class="sig">${pacienteNome !== null ? `<div>${sigPaciente ? `<img src="${sigPaciente}">` : ''}${esc(pacienteNome || 'Paciente')}</div>` : ''}${profSig(assinaturaProf || S().clinica.assinatura)}</div>`;
-  $('#print-area').innerHTML = `<div class="pdoc">${docHeader()}${title ? `<h1>${esc(title)}</h1>` : ''}${inner}${sig}${docFooter()}</div>`;
+function docFooter(c = S().clinica) { return `<div class="foot">${esc(c.nome)}${c.documento ? ' · ' + esc(c.documento) : ''}${c.email ? ' · ' + esc(c.email) : ''}</div>`; }
+/* Assinatura da profissional no papel. ato {img, em, autor}: ela assinou este documento, com data.
+   Sem ato: a cadastrada, dita como tal, só quando é a dentista quem emite. ato === false: linha para assinar à mão. */
+function profSig(ato, antiga) {
+  const c = S().clinica, cad = !ato && ato !== false && !antiga && !Perfil.recepcao() ? c.assinatura : '', img = ato ? ato.img : antiga || cad;
+  const leg = ato && ato.em ? `Assinado em ${fmtDT(ato.em)}` : cad ? `assinatura cadastrada, impressa em ${fmtDate(todayISO())}` : '';
+  return `<div>${img ? `<img src="${esc(img)}">` : ''}${esc((ato && ato.autor) || (c.profissional ? [c.titulo, c.profissional].filter(Boolean).join(' ') : 'Profissional'))}<br>${esc((ato && ato.cro) || c.cro)}${leg ? `<br><small>${leg}</small>` : ''}</div>`;
+}
+// o que foi impresso não fica pronto para sair de novo: some ao mudar de tela, bloquear, entregar o aparelho ao paciente ou sair da conta
+function limpaPapel() { const a = $('#print-area'); if (a) a.innerHTML = ''; }
+addEventListener('hashchange', limpaPapel);
+// numeração e identificação na margem de cada folha (onde o navegador permite)
+const folhaCSS = (id = '', nome = '') => `<style>@media print{@page ${nome}{@bottom-left{content:"${String(id).replace(/["\\\n<>]/g, ' ').slice(0, 160)}";font:8.5pt Palatino,Palatino Linotype,Book Antiqua,serif;color:#666}@bottom-right{content:"Página " counter(page) " de " counter(pages);font:8.5pt Palatino,Palatino Linotype,Book Antiqua,serif;color:#666}}}</style>`;
+// rodape: identificação que sai em toda folha (paciente, data, código) e de novo junto das assinaturas
+function printDoc(title, inner, { sigPaciente = null, pacienteNome = '', semAssinatura = false, assinaturaProf = null, assProf, rodape = '', declara = '' } = {}) {
+  const sig = semAssinatura ? '' : `<div class="sig">${pacienteNome !== null ? `<div>${sigPaciente ? `<img src="${esc(sigPaciente)}">` : ''}${esc(pacienteNome || 'Paciente')}</div>` : ''}${profSig(assProf, assinaturaProf)}</div>`;
+  const id = rodape || [pacienteNome, title].filter(Boolean).join(' · ');
+  $('#print-area').innerHTML = `${folhaCSS(id)}<div class="pdoc">${docHeader()}${title ? `<h1>${esc(title)}</h1>` : ''}${inner}<div style="break-inside:avoid">${declara}${sig}${sig && id ? `<div class="pident">${esc(id)}</div>` : ''}${docFooter()}</div></div>`;
   setTimeout(() => window.print(), 120);
 }
 
@@ -374,28 +442,73 @@ function printDoc(title, inner, { sigPaciente = null, pacienteNome = '', semAssi
 const Stock = {
   saldo: p => sum(p.lotes || [], 'qtd'),
   proxValidade: p => (p.lotes || []).filter(l => l.qtd > 0 && l.validade).map(l => l.validade).sort()[0] || '',
-  entrada(prodId, { qtd, lote = '', validade = '', custo = 0, data = todayISO(), obs = '', fornecedor = '' }) {
+  entrada(prodId, { qtd, lote = '', validade = '', custo = 0, data = todayISO(), obs = '', fornecedor = '', estorno = false }) {
+    // estorno: volta de algo que tinha saído; não é compra, não conta em "entrou" nem cobre saldo negativo
     const p = DB.get('products', prodId); if (!p) return;
     p.lotes = p.lotes || [];
     let l = p.lotes.find(x => (x.lote || '') === (lote || '') && (x.validade || '') === (validade || ''));
-    if (l) l.qtd = +(l.qtd + qtd).toFixed(3); else p.lotes.push({ lote, validade, qtd });
+    if (l) l.qtd = +(l.qtd + qtd).toFixed(3); else p.lotes.push(l = { lote, validade, qtd });
+    // o que tinha saído sem saldo é coberto por esta entrada: sai do lote novo e zera o negativo "sem lote"
+    const neg = estorno ? null : p.lotes.find(x => x !== l && !x.lote && !x.validade && x.qtd < 0), cobre = neg ? Math.min(qtd, -neg.qtd) : 0;
+    if (cobre) { l.qtd = +(l.qtd - cobre).toFixed(3); neg.qtd = +(neg.qtd + cobre).toFixed(3); p.lotes = p.lotes.filter(x => x.qtd !== 0 || (x === l && x.lote)); }
     if (custo) p.custo = custo;
     DB.put('products', p);
-    DB.put('stockMoves', { tipo: 'entrada', produtoId: prodId, qtd, lote, validade, custo, data, obs, fornecedor });
+    DB.put('stockMoves', { tipo: 'entrada', produtoId: prodId, qtd, lote, validade, custo, data, obs, fornecedor, ...(estorno ? { estorno: true } : {}), ...(cobre ? { cobriu: cobre } : {}) });
   },
-  saida(prodId, { qtd, lote = '', data = todayISO(), motivo = 'Uso em procedimento', pacienteId = '', ref = '' }) {
-    const p = DB.get('products', prodId); if (!p || !qtd) return;
-    p.lotes = p.lotes || [];
-    let rest = qtd; const usados = [];
+  // como a saída será dividida entre os lotes, sem gravar nada
+  plano(p, qtd, lote, data) {
     // lote informado: baixa só dele. Sem lote: vence primeiro, sai primeiro, e o vencido nunca sai sozinho.
-    const vencido = l => !!l.validade && l.validade < data, val = (a, b) => (a.validade || '9999').localeCompare(b.validade || '9999');
-    const ordem = lote ? p.lotes.filter(l => l.lote === lote).sort((a, b) => vencido(a) - vencido(b) || val(a, b)) : p.lotes.filter(l => !vencido(l)).sort(val);
-    const usouVencido = lote && ordem.length > 0 && ordem.every(vencido);
-    for (const l of ordem) { if (rest <= 0) break; if (l.qtd <= 0) continue; const t = Math.min(l.qtd, rest); l.qtd = +(l.qtd - t).toFixed(3); rest = +(rest - t).toFixed(3); usados.push(l.lote || 's/ lote'); }
-    if (rest > 0) { const l = p.lotes.find(x => !x.lote) || (p.lotes.push({ lote: '', validade: '', qtd: 0 }), p.lotes[p.lotes.length - 1]); l.qtd = +(l.qtd - rest).toFixed(3); }
+    const nl = v => String(v || '').trim().toLowerCase(), vencido = l => !!l.validade && l.validade < data, val = (a, b) => (a.validade || '9999').localeCompare(b.validade || '9999'), ls = p.lotes || [];
+    const ordem = lote ? ls.filter(l => nl(l.lote) === nl(lote)).sort((a, b) => vencido(a) - vencido(b) || val(a, b)) : ls.filter(l => !vencido(l)).sort(val);
+    let rest = +qtd || 0; const partes = [];
+    for (const l of ordem) { if (rest <= 0) break; if (l.qtd <= 0) continue; const t = Math.min(l.qtd, rest); rest = +(rest - t).toFixed(3); partes.push({ l, qtd: t, vencido: vencido(l) }); }
+    return { partes, falta: rest, existe: ordem.length > 0 };
+  },
+  // o que precisa ser conferido antes de dar baixa: vencido, lote que não existe, quantidade maior que o saldo
+  conferir(itens, data = todayISO()) {
+    const av = [], soma = {}; (itens || []).forEach(x => { if (!x.produtoId || !(x.qtd > 0)) return; const lt = String(x.lote || '').trim(), k = x.produtoId + '|' + lt.toLowerCase(); (soma[k] = soma[k] || { id: x.produtoId, lote: lt, qtd: 0 }).qtd += +x.qtd; });
+    const l = Object.values(soma), tot = {};
+    l.forEach(({ id, lote, qtd }) => {
+      const p = DB.get('products', id); if (!p) return; const n = `<b>${esc(p.nome)}</b>`, pl = this.plano(p, qtd, lote, data); tot[id] = +((tot[id] || 0) + qtd).toFixed(3);
+      if (lote && !pl.existe) return av.push(`${n}: o lote <b>${esc(lote)}</b> não está no estoque. Confira se foi digitado certo.`);
+      pl.partes.filter(x => x.vencido).forEach(x => av.push(`${n}: o lote <b>${esc(x.l.lote || 'sem número')}</b> venceu em <b>${fmtDate(x.l.validade)}</b>.`));
+      if (pl.falta > 0) av.push(`${n}: ${lote ? `o lote ${esc(lote)} tem` : 'há'} só ${esc(Op.qt(+(qtd - pl.falta).toFixed(3), p.unidade || ''))} para usar, e você informou ${numBR(qtd)}. O que falta ficará negativo no estoque.`);
+    });
+    l.filter(x => !x.lote && l.some(y => y.id === x.id && y.lote)).forEach(x => { const p = DB.get('products', x.id), u = p && this.plano(p, 1e9, '', data).partes.reduce((s, y) => s + y.qtd, 0); if (p && tot[x.id] > u && !av.some(t => t.includes(esc(p.nome)))) av.push(`<b>${esc(p.nome)}</b>: a soma informada (${numBR(tot[x.id])}) passa do que há para usar (${numBR(u)}).`); });
+    return av;
+  },
+  async confirmar(itens, data) {
+    const av = this.conferir(itens, data); if (!av.length) return true;
+    return UI.confirm(`${av.join('<br><br>')}<br><br>Registrar assim mesmo?`, { title: 'Confira o produto usado', ok: 'Registrar assim mesmo', cancel: 'Voltar e corrigir', danger: true });
+  },
+  // cada lote usado vira um movimento próprio, para o rastreio saber quanto saiu de cada um
+  saida(prodId, { qtd, lote = '', data = todayISO(), motivo = 'Uso em procedimento', pacienteId = '', ref = '' }) {
+    const p = DB.get('products', prodId); if (!p || !qtd) return; p.lotes = p.lotes || []; lote = String(lote || '').trim();
+    const { partes, falta } = this.plano(p, qtd, lote, data), base = { tipo: 'saida', produtoId: prodId, data, motivo, pacienteId, ref }, mov = [];
+    partes.forEach(x => { x.l.qtd = +(x.l.qtd - x.qtd).toFixed(3); mov.push({ ...base, qtd: x.qtd, lote: x.l.lote || '', validade: x.l.validade || '', ...(x.vencido ? { vencido: true } : {}) }); });
+    if (falta > 0) { const l = p.lotes.find(x => !x.lote && !x.validade) || (p.lotes.push({ lote: '', validade: '', qtd: 0 }), p.lotes[p.lotes.length - 1]); l.qtd = +(l.qtd - falta).toFixed(3); mov.push({ ...base, qtd: falta, lote, semSaldo: true }); }
     p.lotes = p.lotes.filter(l => l.qtd !== 0 || !l.lote);
-    DB.put('products', p);
-    DB.put('stockMoves', { tipo: 'saida', produtoId: prodId, qtd, lote: lote || usados.join(', '), data, motivo, pacienteId, ref, ...(usouVencido ? { vencido: true } : {}) });
-    if (usouVencido) UI.toast(`Atenção: o lote ${lote} de ${p.nome} estava vencido em ${fmtDate(data)}`, 'err');
+    DB.put('products', p); mov.forEach(x => DB.put('stockMoves', x));
+  },
+  // o que saiu do estoque por um registro (evolução) e a devolução disso
+  usadoEm: ref => ref ? DB.all('stockMoves').filter(x => x.ref === ref && x.tipo === 'saida' && !x.devolvido && DB.get('products', x.produtoId)) : [],
+  // saída feita sem saldo: em que lotes ela foi coberta depois. Se ainda há negativo, volta primeiro para ele
+  cobertura(x) {
+    const p = DB.get('products', x.produtoId), neg = -sum((p.lotes || []).filter(z => !z.lote && !z.validade && z.qtd < 0), 'qtd'); let rest = +(x.qtd - Math.min(neg, x.qtd)).toFixed(3); if (rest <= 0) return null;
+    const out = rest < x.qtd ? [{ qtd: +(x.qtd - rest).toFixed(3), lote: '', validade: '' }] : [];
+    for (const e of DB.all('stockMoves').filter(m => m.tipo === 'entrada' && m.produtoId === x.produtoId && m.cobriu > 0 && m.data >= x.data).sort((a, b) => b.data.localeCompare(a.data))) { if (rest <= 0) break; const q = Math.min(rest, e.cobriu); out.push({ qtd: q, lote: e.lote || '', validade: e.validade || '' }); rest = +(rest - q).toFixed(3); }
+    if (rest > 0) out.push({ qtd: rest, lote: '', validade: '' }); return out;
+  },
+  // saídas de um produto escrito num registro: a de mesma quantidade ou as que, somadas, dão a quantidade
+  saidasDe(refs, x) {
+    const nl = v => String(v || '').trim().toLowerCase(), ms = [...new Set(refs)].flatMap(r => this.usadoEm(r)).filter(m => m.produtoId === x.produtoId && (!x.lote || nl(m.lote) === nl(x.lote))), um = ms.find(m => +m.qtd === +x.qtd); if (um) return [um];
+    const l = []; for (const m of ms) { if (sum(l, 'qtd') >= +x.qtd) break; l.push(m); } return +sum(l, 'qtd').toFixed(3) === +x.qtd ? l : [];
+  },
+  devolver(ref, obs, so = null) {
+    (so || this.usadoEm(ref)).forEach(x => {
+      const p = DB.get('products', x.produtoId), cob = x.semSaldo ? this.cobertura(x) : null; if (cob) { cob.forEach(c => this.entrada(x.produtoId, { qtd: c.qtd, lote: c.lote, validade: c.validade, obs, estorno: true })); DB.put('stockMoves', { ...x, devolvido: true }); return; }
+      const l = x.semSaldo ? null : (p.lotes || []).find(z => (z.lote || '') === (x.lote || '') && (!x.validade || (z.validade || '') === x.validade));
+      this.entrada(x.produtoId, { qtd: x.qtd, lote: x.semSaldo ? '' : x.lote || '', validade: x.semSaldo ? '' : x.validade || l?.validade || '', obs, estorno: true }); DB.put('stockMoves', { ...x, devolvido: true });
+    });
   },
 };

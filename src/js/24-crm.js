@@ -8,14 +8,14 @@ ICONS.crmShare = '<circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.5" r="
 
 /* Textos padrão das mensagens novas. As antigas continuam em Configurações → Mensagens. */
 const CRM_MSGS = {
-  pos1: 'Oi, {{nome}}! Aqui é da equipe da {{profissional}}. Passando para saber como você está depois de {{procedimento}} ({{data}}). Está tudo bem? Se notar qualquer coisa diferente ou tiver dúvida sobre os cuidados, me conte por aqui.',
-  pos7: 'Oi, {{nome}}! Já faz uma semana desde {{procedimento}}. Como está se sentindo com o resultado? Se quiser, me mande uma foto ou tire suas dúvidas por aqui.',
-  faltou: 'Oi, {{nome}}! Sentimos sua falta no dia {{data}}, às {{hora}}. Aconteceu alguma coisa? Quer que eu veja um novo horário para você?',
-  orcamentoParado: 'Oi, {{nome}}! Tudo bem? Ficou alguma dúvida sobre o plano de tratamento que montamos no dia {{data}} ({{procedimento}})? Posso explicar com calma ou conversar sobre a forma de pagamento.',
-  avaliacao: 'Oi, {{nome}}! Obrigada por confiar no nosso trabalho. Se puder contar como foi a sua experiência, sua avaliação no Google ajuda outras pessoas a nos conhecerem: {{link}}',
-  lead: 'Oi, {{nome}}! Aqui é da equipe da {{profissional}}. Vi seu interesse em {{procedimento}}. Quer que eu veja um horário de avaliação para você?',
-  cuidar: 'Oi, {{nome}}! Li com atenção o que você contou na nossa pesquisa e gostaria de conversar para entender melhor. Qual o melhor horário para eu te ligar?',
-  indicacao: 'Oi, {{nome}}! Soube que você indicou {{indicado}} para cuidar com a gente. Muito obrigada pela confiança!',
+  pos1: 'Oi, {{nome}}! Aqui é da equipe {{profissional}}. Passando para saber como você está depois do atendimento do dia {{data}}. Está tudo bem? Se notar algo diferente ou tiver dúvida sobre os cuidados, me conte por aqui.',
+  pos7: 'Oi, {{nome}}! Aqui é da equipe {{profissional}}. Já faz uma semana do seu atendimento. Como você está? Se tiver alguma dúvida, pode perguntar por aqui.',
+  faltou: 'Oi, {{nome}}! Aqui é da equipe {{profissional}}. Não conseguimos nos ver no dia {{data}}, às {{hora}}. Espero que esteja tudo bem. Quer que eu veja um novo horário para você?',
+  orcamentoParado: 'Oi, {{nome}}! Aqui é da equipe {{profissional}}. Ficou alguma dúvida sobre o plano que montamos no dia {{data}}? Posso explicar com calma ou conversar sobre a forma de pagamento.',
+  avaliacao: 'Oi, {{nome}}! Aqui é da equipe {{profissional}}. Se puder contar como foi a sua experiência com a gente, sua avaliação no Google ajuda outras pessoas a conhecer o consultório: {{link}}',
+  lead: 'Oi, {{nome}}! Aqui é da equipe {{profissional}}. Vi que você se interessou por {{procedimento}}. Quer que eu veja um horário de avaliação para você?',
+  cuidar: 'Oi, {{nome}}! Aqui é da equipe {{profissional}}. Vi a sua resposta na nossa pesquisa e gostaria de entender melhor o que aconteceu. Qual é o melhor horário para eu te ligar?',
+  indicacao: 'Oi, {{nome}}! Aqui é da equipe {{profissional}}. Soubemos que você indicou o nosso trabalho para alguém. Muito obrigada pela confiança!',
 };
 const CRM_ETAPAS = [['novo', 'Novo'], ['conversando', 'Conversando'], ['avaliacao', 'Avaliação marcada'], ['fechou', 'Fechou'], ['perdeu', 'Não fechou']];
 const CRM_MOTIVOS = ['Preço', 'Parou de responder', 'Fechou com outro profissional', 'Distância', 'Falta de horário', 'Só estava pesquisando', 'Outro'];
@@ -23,7 +23,7 @@ const CRM_MOTIVOS = ['Preço', 'Parou de responder', 'Fechou com outro profissio
 /* janela: por quantos dias a mesma fila não repete a pessoa (0 = uma única vez por item).
    leve: contato comercial, respeita 3 dias de descanso entre um e outro. essencial: quem não aceita WhatsApp aparece para ligação. */
 const CRM_FILAS = [
-  { k: 'confirmar', l: 'Confirmar presença', ic: 'calendar', msg: 'confirmacao', janela: 0, essencial: true, dica: 'Quem ainda não confirmou hoje e no próximo dia de atendimento.', vazio: 'Todo mundo confirmado.', amplo: 'Próximos 2 dias, com confirmados' },
+  { k: 'confirmar', l: 'Confirmar presença', ic: 'calendar', msg: 'confirmacao', janela: 0, essencial: true, dica: 'Quem ainda não confirmou hoje e no próximo dia de atendimento.', vazio: 'Ninguém esperando confirmação.', amplo: 'Próximos 2 dias, com confirmados' },
   { k: 'cuidar', l: 'Nota baixa', ic: 'alert', msg: 'cuidar', janela: 0, essencial: true, dica: 'Pacientes que deram nota de 0 a 6. Uma ligação costuma valer mais que mensagem.', vazio: 'Nenhuma nota baixa sem retorno.' },
   { k: 'pos1', l: 'Dia seguinte', ic: 'heart', msg: 'pos1', janela: 0, essencial: true, dica: 'Atendidos ontem (ou nos últimos 3 dias, se passou batido).', vazio: 'Ninguém para acompanhar hoje.' },
   { k: 'pos7', l: 'Uma semana depois', ic: 'history', msg: 'pos7', janela: 0, essencial: true, dica: 'Procedimentos feitos entre 7 e 10 dias atrás.', vazio: 'Ninguém completando uma semana.' },
@@ -37,6 +37,7 @@ const CRM_FILAS = [
   { k: 'cobranca', l: 'Pagamentos', ic: 'wallet', msg: 'cobranca', janela: 7, essencial: true, dica: 'Parcelas vencidas ou que vencem em até 3 dias.', vazio: 'Nenhuma cobrança pendente.' },
 ];
 
+const CRM_DIVULGA = ['aniversarios', 'inativos', 'avaliacao'];
 const CRM = {
   /* ---------- usados também pelo Início (não mudar a assinatura) ---------- */
   retornos() {
@@ -62,6 +63,9 @@ const CRM = {
 
   /* ---------- apoio ---------- */
   podeWhats: p => p.aceitaWhats !== false && p.waOk !== 'N', // waOk: campo do cadastro do paciente
+  /* além do WhatsApp: divulgação (aniversário, sumidos, convite para avaliar) depende da escolha de campanhas do termo de privacidade;
+     lembrete de retorno segue a escolha própria ou, se ela não foi feita, a de campanhas. Confirmação, pós e cobrança seguem só o WhatsApp. */
+  podeMsg(p, k) { if (!CRM.podeWhats(p)) return false; if (k === 'retornos') return p.manutOk ? p.manutOk !== 'N' : p.mktOk !== 'N'; return !CRM_DIVULGA.includes(k) || p.mktOk !== 'N'; },
   fila: k => CRM_FILAS.find(f => f.k === k),
   tpl: k => S().msgs[k] ?? CRM_MSGS[k] ?? '',
   quem: () => localStorage.getItem('crm_quem') || S().clinica.profissional || 'Equipe',
@@ -135,7 +139,7 @@ const CRM = {
     }
     if (k === 'avaliacao' && S().linkAvaliacao) { const v = {}; ags().filter(a => a.status === 'Atendido' && a.data >= addDays(t, -20) && a.data <= addDays(t, -2)).forEach(a => { if (!v[a.pacienteId] || v[a.pacienteId].data < a.data) v[a.pacienteId] = a; }); Object.values(v).forEach(a => add('', pac(a.pacienteId), { ordem: a.data, sub: `Atendido em ${fmtDate(a.data).slice(0, 5)} · ${this.procs(a) || 'consulta'}` })); }
     if (k === 'cobranca') DB.all('transactions').filter(y => y.tipo === 'receita' && !y.pagoEm && y.pacienteId && y.vencimento && y.vencimento <= addDays(t, 3)).forEach(y => add(y.id, pac(y.pacienteId), { trans: y.id, ordem: y.vencimento, sub: `${y.descricao} · ${y.vencimento < t ? 'venceu' : 'vence'} ${fmtDate(y.vencimento)}`, pill: [y.vencimento < t ? 'err' : 'warn', brl(y.valor)], vars: { valor: brl(y.valor), vencimento: fmtDate(y.vencimento), descricao: y.descricao } }));
-    if (k === 'cuidar') DB.all('surveys').filter(s => +s.nota <= 6 && !CRM.tratado(s) && s.pacienteId && s.data >= addDays(t, -60)).forEach(s => add(s.id, pac(s.pacienteId), { ordem: s.data, sub: s.comentario ? `“${s.comentario}”` : `Respondeu em ${fmtDate(s.data)}, sem comentário`, pill: ['err', 'Nota ' + s.nota] }));
+    if (k === 'cuidar') DB.all('surveys').filter(s => +s.nota <= 6 && !CRM.tratado(s) && s.pacienteId && s.data >= addDays(t, -60)).forEach(s => add(s.id, pac(s.pacienteId), { ordem: s.data, sub: s.comentario ? CRM.coment(s) : `Respondeu em ${fmtDate(s.data)}, sem comentário`, pill: ['err', 'Nota ' + s.nota] }));
     if (k === 'leads') DB.all('leads').filter(l => ['novo', 'conversando', 'avaliacao'].includes(l.etapa) && (l.proxData ? l.proxData <= t : l.etapa === 'novo')).forEach(l => add('', l, { lead: true, ordem: l.proxData || l.criadoEm || '', sub: [l.interesse, l.origem, l.proxAcao].filter(Boolean).join(' · ') || 'Interessado novo', pill: ['info', (CRM_ETAPAS.find(e => e[0] === l.etapa) || [])[1]], vars: { procedimento: l.interesse || 'nossos tratamentos' } }));
     return out.sort((a, b) => String(a.ordem).localeCompare(String(b.ordem)));
   },
@@ -144,7 +148,7 @@ const CRM = {
     const f = this.fila(k), r = { falar: [], ligar: [], feitos: [], bloq: 0 };
     this.itens(k, x, amplo).forEach(it => {
       const c = this.feito(it); if (c) { it.contato = c; r.feitos.push(it); return; }
-      if (!CRM.podeWhats(it.p)) { if (f.essencial || it.lead) r.ligar.push(it); else r.bloq++; return; }
+      if (!CRM.podeMsg(it.p, k)) { if (f.essencial || it.lead) r.ligar.push(it); else r.bloq++; return; }
       r.falar.push(it);
     });
     return r;
@@ -153,8 +157,8 @@ const CRM = {
   /* ---------- envio em sequência ---------- */
   enviar(lista) {
     lista = lista.filter(Boolean); if (!lista.length) return UI.toast('Ninguém nesta fila agora', 'err');
-    const bloq = lista.filter(i => !CRM.podeWhats(i.p)); if (bloq.length === lista.length) return UI.toast('Este paciente não autorizou contato por WhatsApp', 'err');
-    lista = lista.filter(i => CRM.podeWhats(i.p));
+    const pode = i => CRM.podeMsg(i.p, i.fila); if (!lista.some(pode)) return UI.toast(lista.some(i => CRM.podeWhats(i.p)) ? 'Este paciente não autorizou este tipo de mensagem' : 'Este paciente não autorizou contato por WhatsApp', 'err');
+    lista = lista.filter(pode);
     let i = 0, aberto = false; const cont = { enviadas: 0, puladas: 0 };
     const m = UI.modal({ title: lista.length > 1 ? 'Mensagens em sequência' : 'Mensagem', body: '<div data-env></div>', onClose: () => refresh() });
     const el = $('[data-env]', m);
@@ -189,6 +193,7 @@ const CRM = {
     desenha(); return m;
   },
   aceita(it, v) { const col = it.lead ? 'leads' : 'patients', o = DB.get(col, it.p.id); if (!o) return; o.aceitaWhats = v; if (!it.lead) { o.waOk = v ? 'S' : 'N'; o.waOkEm = todayISO(); } DB.put(col, o); it.p = o; UI.toast(v ? 'Mensagens liberadas' : 'Não vamos mais sugerir WhatsApp para esta pessoa'); },
+  divulga(it, v) { const o = DB.get('patients', it.p.id); if (!o) return; o.mktOk = v ? 'S' : 'N'; o.mktOkEm = todayISO(); DB.put('patients', o); it.p = o; UI.toast(v ? 'Novidades e campanhas liberadas' : 'Sem novidades nem campanhas para esta pessoa'); refresh(); },
   /* fila com todo mundo do dia, uma mensagem por pessoa */
   tudo(s) { const x = s ? null : this.indice(), v = {}, out = []; CRM_FILAS.forEach(f => { if (f.k !== 'cuidar') (s ? s[f.k] : this.separa(f.k, x)).falar.forEach(it => { const k = (it.lead ? 'l' : 'p') + it.p.id; if (!v[k] && digits(it.p.celular)) { v[k] = 1; out.push(it); } }); }); return out; },
 
@@ -232,17 +237,19 @@ const CRM = {
   /* ---------- indicações ---------- */
   indicador(p) { if (p.indicadoPorId && pac(p.indicadoPorId)) return pac(p.indicadoPorId); const n = norm(p.indicadoPor).trim(); if (!n) return null; const r = DB.all('patients').filter(q => q.id !== p.id && norm(q.nome).trim() === n); return r.length === 1 ? r[0] : null; },
   indicacoes() {
-    const m = {}, soltos = []; const rec = {}; DB.all('transactions').forEach(x => { if (x.tipo === 'receita' && x.pagoEm && x.pacienteId) rec[x.pacienteId] = (rec[x.pacienteId] || 0) + (+x.valor || 0); });
+    const m = {}, soltos = []; const pagou = {}; DB.all('transactions').forEach(x => { if (x.tipo === 'receita' && x.pagoEm && x.pacienteId) (pagou[x.pacienteId] = pagou[x.pacienteId] || []).push(x); });
     const u = this.indice().ultima;
-    DB.all('patients').forEach(p => { const q = this.indicador(p); if (q) { const r = m[q.id] = m[q.id] || { p: q, ind: [], vieram: 0, receita: 0 }; r.ind.push(p); if (u[p.id]) r.vieram++; r.receita += rec[p.id] || 0; } else if ((p.indicadoPor || '').trim()) soltos.push(p); });
+    DB.all('patients').forEach(p => { const q = this.indicador(p); if (q) { const r = m[q.id] = m[q.id] || { p: q, ind: [], vieram: 0, receita: 0 }; r.ind.push(p); if (u[p.id]) r.vieram++; r.receita = relR(r.receita + (pagou[p.id] ? Fin.recebidoPac(p.id) : 0)); } else if ((p.indicadoPor || '').trim()) soltos.push(p); });
     return { rank: Object.values(m).sort((a, b) => b.ind.length - a.ind.length || b.receita - a.receita), soltos };
   },
 
   /* ---------- satisfação ---------- */
   nps(ss) { const n = ss.length, prom = ss.filter(s => +s.nota >= 9).length, det = ss.filter(s => +s.nota <= 6).length; return { n, prom, det, neut: n - prom - det, nps: n ? Math.round((prom - det) / n * 100) : null }; },
+  // o comentário é livre e pode falar da saúde: sem a área Prontuário, a recepção vê só a nota
+  coment: s => !s.comentario ? '' : Perfil.pode('prontuario') ? `“${s.comentario}”` : 'Comentário: só a dentista vê',
   salvarNota({ pacienteId, agendamentoId = '', nota, comentario = '', canal = 'ipad' }) {
     const s = DB.put('surveys', { pacienteId, agendamentoId, nota: +nota, comentario: String(comentario).trim(), canal, data: todayISO() });
-    if (s.nota <= 6) { const tk = DB.put('tasks', { titulo: `Ligar para ${pacNome(pacienteId)}: deu nota ${s.nota} na pesquisa`, obs: s.comentario, prazo: addDays(todayISO(), 1), pacienteId, prioridade: 'alta', origem: 'pesquisa', pesquisaId: s.id, criadoEm: todayISO() }); s.tarefaId = tk.id; DB.put('surveys', s); }
+    if (s.nota <= 6) { const tk = DB.put('tasks', { titulo: `Ligar para ${pacNome(pacienteId)}: deu nota ${s.nota} na pesquisa`, obs: s.comentario ? 'O comentário está em Relacionamento, Satisfação.' : '', prazo: addDays(todayISO(), 1), pacienteId, prioridade: 'alta', origem: 'pesquisa', pesquisaId: s.id, criadoEm: todayISO() }); s.tarefaId = tk.id; DB.put('surveys', s); }
     return s;
   },
   tratado: s => !!(s.tratadoEm || (s.tarefaId && DB.get('tasks', s.tarefaId)?.feitaEm)),
@@ -275,7 +282,7 @@ const CrmUI = {
       ${it.orc ? l('file', 'Abrir orçamento', `App.editBudget('${it.orc}')`) : ''}${it.trans ? l('wallet', 'Abrir lançamento', `App.editTrans('${it.trans}')`) : ''}${it.ag ? l('calendar', 'Abrir agendamento', `App.editAppt('${it.ag}')`) : ''}
       ${digits(it.p.celular) ? `<a href="tel:${digits(it.p.celular)}" onclick="UI.close()">${icon('phone')}<span>Ligar para ${esc(it.p.celular)}</span></a>` : ''}
       ${l('check', 'Já falei por telefone', `CrmUI.reg_(${K},'telefone')`)}${l('clock', 'Lembrar em 7 dias', `CrmUI.reg_(${K},'adiado',{ate:addDays(todayISO(),7)})`)}${l('x', 'Não precisa, tirar da fila', `CrmUI.reg_(${K},'dispensado')`)}
-      ${!CRM.podeWhats(it.p) ? l('wa', 'Voltou a aceitar WhatsApp', `CRM.aceita(CrmUI.reg[${K}],true);refresh()`) : l('lock', 'Não quer receber mensagens', `CRM.aceita(CrmUI.reg[${K}],false);refresh()`)}</div>`);
+      ${!CRM.podeWhats(it.p) ? l('wa', 'Voltou a aceitar WhatsApp', `CRM.aceita(CrmUI.reg[${K}],true);refresh()`) : l('lock', 'Não quer receber mensagens', `CRM.aceita(CrmUI.reg[${K}],false);refresh()`)}${it.lead ? '' : it.p.mktOk === 'N' ? l('gift', 'Voltou a aceitar novidades', `CRM.divulga(CrmUI.reg[${K}],true)`) : l('gift', 'Não quer novidades nem campanhas', `CRM.divulga(CrmUI.reg[${K}],false)`)}</div>`);
   },
   pendente() {
     let p; try { p = JSON.parse(localStorage.getItem('crm_pend') || 'null'); } catch { p = null; } if (!p) return '';
@@ -301,7 +308,7 @@ const CrmUI = {
       ${semLink ? `<div class="empty">${icon('star', 40, 1.4)}<div>Cole aqui o link de avaliação do seu perfil no Google para começar a convidar.</div><button class="btn primary crm-b mt" onclick="App.crmAjustes()">Colocar o link</button></div>` : r.falar.length ? r.falar.map(i => this.linha(i)).join('') : r.ligar.length ? '' : empty(f.vazio, f.ic)}
       ${r.ligar.length ? `<div class="crm-sep">Não autorizaram WhatsApp: melhor ligar</div>${r.ligar.map(i => this.linha(i, 'ligar')).join('')}` : ''}
       ${r.feitos.length ? `<details class="crm-det" ${k === 'confirmar' ? 'open' : ''}><summary>${k === 'confirmar' ? 'Esperando resposta' : 'Já resolvidos'} (${r.feitos.length})</summary>${r.feitos.map(i => this.linha(i, 'feito')).join('')}</details>` : ''}
-      ${r.bloq ? `<div class="muted small crm-bloq">${r.bloq} pessoa${r.bloq > 1 ? 's' : ''} fora desta fila porque não autorizou contato por WhatsApp.</div>` : ''}</section></div>`;
+      ${r.bloq ? `<div class="muted small crm-bloq">${r.bloq} pessoa${r.bloq > 1 ? 's' : ''} fora desta fila porque não autorizou este contato.</div>` : ''}</section></div>`;
   },
   seq(k) { CRM.enviar(CRM.separa(k, CRM.indice(), !!(CRM.fila(k).amplo && this.amplo[k])).falar.filter(i => digits(i.p.celular) && !['Confirmado', 'Já agendado'].includes(i.pill?.[1]))); },
 
@@ -316,7 +323,7 @@ const CrmUI = {
   captacao() {
     const t = todayISO(), dias = state.crmCapDias || 90, de = dias === 9999 ? '0000' : addDays(t, -dias), ls = DB.all('leads'), por = e => ls.filter(l => l.etapa === e && (['fechou', 'perdeu'].includes(e) ? (l.fechadoEm || l.criadoEm || '') >= de : true)).sort((a, b) => ['fechou', 'perdeu'].includes(e) ? (b.fechadoEm || '').localeCompare(a.fechadoEm || '') : (a.proxData || '9').localeCompare(b.proxData || '9') || (b.criadoEm || '').localeCompare(a.criadoEm || ''));
     const conv = CRM.conversao(de, t), tot = sum(conv, 'total'), fe = sum(conv, 'fechou'), et = state.crmEtapa || 'novo'; const mot = {}; por('perdeu').forEach(l => mot[l.motivoPerda || 'Não informado'] = (mot[l.motivoPerda || 'Não informado'] || 0) + 1);
-    if (!ls.length) return `<div class="card">${empty('Quem chama no Instagram, no WhatsApp ou vem por indicação entra aqui e não se perde na conversa.', 'crmFunnel')}<div class="center"><button class="btn primary crm-b" onclick="App.crmLeadForm()">${icon('plus', 18)} Cadastrar o primeiro interessado</button></div></div>`;
+    if (!ls.length) return Op.vazio('crmFunnel', 'Nenhum interessado ainda', 'Quem chama no Instagram, no WhatsApp ou vem por indicação entra aqui e não se perde na conversa.', '+Cadastrar interessado', 'App.crmLeadForm()');
     const mini = l => `<div class="li" onclick="App.crmLead('${l.id}')"><div class="grow"><div class="t">${esc(l.nome)}</div><div class="s">${esc([l.etapa === 'perdeu' ? l.motivoPerda : l.interesse, l.origem].filter(Boolean).join(' · '))}</div></div><span class="small muted">${fmtDate(l.fechadoEm).slice(0, 5)}</span></div>`;
     return `<div class="crm-topo"><div class="grow"><b>${por('novo').length + por('conversando').length + por('avaliacao').length} em andamento</b><span>${tot ? `${fe} de ${tot} fecharam (${Math.round(fe / tot * 100)}%)` : 'Nenhum interessado neste período'}</span></div>
       <select aria-label="Período" class="crm-sel" onchange="state.crmCapDias=+this.value;refresh()">${[[30, '30 dias'], [90, '90 dias'], [365, '12 meses'], [9999, 'Desde o início']].map(([v, l]) => `<option value="${v}" ${v === dias ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn primary crm-b" onclick="App.crmLeadForm()">${icon('plus', 18)} Interessado</button></div>
@@ -329,10 +336,10 @@ const CrmUI = {
 
   /* ----- Indicações ----- */
   indicacoes() {
-    const { rank, soltos } = CRM.indicacoes(); const tot = sum(rank.map(r => r.ind.length)), rec = sum(rank, 'receita');
-    if (!rank.length && !soltos.length) return `<div class="card">${empty('Quando você preencher “Indicado por” no cadastro do paciente, aparece aqui quem mais traz gente nova.', 'crmShare')}</div>`;
-    return `<div class="grid g3 mb"><div class="card kpi p"><span class="lbl">Vieram por indicação</span><span class="val">${tot}</span><span class="sub">pacientes com indicação ligada</span></div><div class="card kpi"><span class="lbl">Quem indicou</span><span class="val">${rank.length}</span><span class="sub">pacientes diferentes</span></div><div class="card kpi ok"><span class="lbl">Recebido dos indicados</span><span class="val">${brl(rec)}</span><span class="sub">tudo o que já pagaram</span></div></div>
-    ${rank.length ? `<div class="card crm-lista"><h3>${icon('crmShare')} Quem mais indica</h3>${rank.map((r, i) => `<div class="crm-it"><div class="crm-it-p" role="button" tabindex="0" onclick="location.hash='#/paciente/${r.p.id}'"><span class="crm-pos">${i + 1}º</span>${avatarHTML(r.p)}<div class="crm-it-t"><b>${esc(r.p.nome)} <span class="pill p">${r.ind.length} ${r.ind.length > 1 ? 'indicações' : 'indicação'}</span></b><span>${esc(CRM.lista(r.ind.map(p => p.nome.split(' ').slice(0, 2).join(' '))))}</span><small>${r.vieram} já atendido${r.vieram === 1 ? '' : 's'} · ${brl(r.receita)} recebidos</small></div></div><div class="crm-it-b">${!CRM.podeWhats(r.p) ? '<span class="pill">Não autorizou WhatsApp</span>' : `<button class="btn wa crm-b" onclick="CrmUI.agradecer('${r.p.id}')">${icon('wa', 18)} Agradecer</button>`}</div></div>`).join('')}</div>` : ''}
+    const { rank, soltos } = CRM.indicacoes(), ve = Perfil.pode('relatorios'); const tot = sum(rank.map(r => r.ind.length)), rec = sum(rank, 'receita');
+    if (!rank.length && !soltos.length) return Op.vazio('crmShare', 'Nenhuma indicação ainda', 'Quando você preencher “Indicado por” no cadastro do paciente, aparece aqui quem mais traz gente nova.', 'Abrir pacientes', "location.hash='#/pacientes'");
+    return `<div class="grid ${ve ? 'g3' : 'g2'} mb crm-ind"><div class="card kpi p"><span class="lbl">Vieram por indicação</span><span class="val">${tot}</span><span class="sub">pacientes com indicação ligada</span></div><div class="card kpi"><span class="lbl">Quem indicou</span><span class="val">${rank.length}</span><span class="sub">pacientes diferentes</span></div>${ve ? `<div class="card kpi ok"><span class="lbl">Recebido dos indicados</span><span class="val">${brl(rec)}</span><span class="sub">o que já pagaram, menos devoluções</span></div>` : ''}</div>
+    ${rank.length ? `<div class="card crm-lista"><h3>${icon('crmShare')} Quem mais indica</h3>${rank.map((r, i) => `<div class="crm-it"><div class="crm-it-p" role="button" tabindex="0" onclick="location.hash='#/paciente/${r.p.id}'"><span class="crm-pos">${i + 1}º</span>${avatarHTML(r.p)}<div class="crm-it-t"><b>${esc(r.p.nome)} <span class="pill p">${r.ind.length} ${r.ind.length > 1 ? 'indicações' : 'indicação'}</span></b><span>${esc(r.ind.length > 8 ? r.ind.slice(0, 7).map(p => p.nome.split(' ').slice(0, 2).join(' ')).join(', ') + ` e mais ${r.ind.length - 7}` : CRM.lista(r.ind.map(p => p.nome.split(' ').slice(0, 2).join(' '))))}</span><small>${r.vieram} já atendido${r.vieram === 1 ? '' : 's'}${ve ? ` · ${brl(r.receita)} recebidos` : ''}</small></div></div><div class="crm-it-b">${!CRM.podeWhats(r.p) ? '<span class="pill">Não autorizou WhatsApp</span>' : `<button class="btn wa crm-b" onclick="CrmUI.agradecer('${r.p.id}')">${icon('wa', 18)} Agradecer</button>`}</div></div>`).join('')}</div>` : ''}
     ${soltos.length ? `<div class="card mt crm-lista"><h3>${icon('alert')} Indicações sem ligação</h3><p class="muted small crm-p">O nome foi escrito no cadastro, mas não achei um paciente igual. Escolha quem é para entrar na conta.</p>${soltos.map(p => `<div class="crm-it"><div class="crm-it-p">${avatarHTML(p)}<div class="crm-it-t"><b>${esc(p.nome)}</b><span>Indicado por “${esc(p.indicadoPor)}”</span></div></div><div class="crm-it-b"><button class="btn crm-b" onclick="App.crmLigar('${p.id}')">Escolher paciente</button></div></div>`).join('')}</div>` : ''}`;
   },
   agradecer(id) { const r = CRM.indicacoes().rank.find(x => x.p.id === id); if (!r) return; CRM.enviar([CRM.item('indicacao', r.ind.map(p => p.id).join(','), r.p, { msg: 'indicacao', sub: 'Agradecer a indicação', vars: { indicado: CRM.lista(r.ind.slice(-3).map(p => p.nome.split(' ')[0])) } })]); },
@@ -345,10 +352,10 @@ const CrmUI = {
     return `<div class="crm-topo"><div class="grow"><b>Satisfação</b><span>O paciente dá a nota no próprio iPad, em uma tela limpa.</span></div>
       <select aria-label="Período" class="crm-sel" onchange="state.crmNpsDias=+this.value;refresh()">${[[30, '30 dias'], [90, '90 dias'], [365, '12 meses']].map(([v, l]) => `<option value="${v}" ${v === dias ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn crm-b" onclick="App.crmNota()">${icon('edit', 18)} Anotar nota</button><button class="btn primary crm-b" onclick="App.crmPesquisaEscolher()">${icon('crmSmile', 18)} Pedir nota</button></div>
     ${hoje.length ? `<div class="card mb crm-lista"><h3>${icon('calendar')} Atendidos hoje, ainda sem nota</h3>${hoje.map(a => `<div class="crm-it"><div class="crm-it-p">${avatarHTML(pac(a.pacienteId))}<div class="crm-it-t"><b>${esc(pacNome(a.pacienteId))}</b><span>${a.hora} · ${esc(CRM.procs(a) || 'Atendimento')}</span></div></div><div class="crm-it-b"><button class="btn crm-b" onclick="App.crmPesquisa('${a.pacienteId}','${a.id}')">${icon('crmSmile', 18)} Entregar o iPad</button></div></div>`).join('')}</div>` : ''}
-    <div class="grid g2 rel-ini"><div class="card"><h3>NPS</h3>${r.n ? `<div class="crm-nps"><strong>${r.nps > 0 ? '+' : ''}${r.nps}</strong><span>${r.n} resposta${r.n > 1 ? 's' : ''}${r.n < 10 ? '. Com poucas respostas o número oscila bastante.' : ''}</span></div>
-      <div class="crm-seg" role="img" aria-label="${r.prom} promotores, ${r.neut} neutros, ${r.det} detratores">${seg(r.prom, 'a')}${seg(r.neut, 'b')}${seg(r.det, 'c')}</div><div class="crm-leg"><span><i class="a"></i>Notas 9 e 10: <b>${r.prom}</b></span><span><i class="b"></i>7 e 8: <b>${r.neut}</b></span><span><i class="c"></i>0 a 6: <b>${r.det}</b></span></div>
-      <p class="muted small">Como é calculado: porcentagem de notas 9 e 10 menos a porcentagem de notas 0 a 6. Vai de −100 a +100.</p>` : empty('Nenhuma nota neste período.', 'crmSmile')}</div>
-    <div class="card"><h3>O que disseram</h3>${ss.length ? ss.slice(0, 12).map(s => `<div class="crm-com"><span class="crm-nota ${s.nota >= 9 ? 'a' : s.nota >= 7 ? 'b' : 'c'}">${s.nota}</span><div class="grow"><b>${esc(pacNome(s.pacienteId))}</b><span>${s.comentario ? esc(s.comentario) : '<i>sem comentário</i>'}</span><small>${fmtDate(s.data)}${s.nota <= 6 ? (CRM.tratado(s) ? ' · retorno dado' : ' · <a href="#/crm/hoje/cuidar">falta retorno</a>') : ''}</small></div></div>`).join('') : '<div class="muted small">As respostas aparecem aqui.</div>'}</div></div>`;
+    <div class="grid g2 rel-ini"><div class="card"><h3>Nota geral</h3>${r.n ? `<div class="crm-nps"><strong>${r.nps > 0 ? '+' : ''}${r.nps}</strong><span>${r.n} resposta${r.n > 1 ? 's' : ''}${r.n < 10 ? '. Com poucas respostas o número oscila bastante.' : ''}</span></div>
+      <div class="crm-seg" role="img" aria-label="${r.prom} com nota 9 ou 10, ${r.neut} com 7 ou 8, ${r.det} de 0 a 6">${seg(r.prom, 'a')}${seg(r.neut, 'b')}${seg(r.det, 'c')}</div><div class="crm-leg"><span><i class="a"></i>Notas 9 e 10: <b>${r.prom}</b></span><span><i class="b"></i>7 e 8: <b>${r.neut}</b></span><span><i class="c"></i>0 a 6: <b>${r.det}</b></span></div>
+      <p class="muted small">Como é calculado: porcentagem de notas 9 e 10 menos a porcentagem de notas 0 a 6. Vai de −100 a +100. É o índice conhecido como NPS.</p>` : empty('Nenhuma nota neste período.', 'crmSmile')}</div>
+    <div class="card"><h3>O que disseram</h3>${ss.length ? ss.slice(0, 12).map(s => `<div class="crm-com"><span class="crm-nota ${s.nota >= 9 ? 'a' : s.nota >= 7 ? 'b' : 'c'}">${s.nota}</span><div class="grow"><b>${esc(pacNome(s.pacienteId))}</b><span>${s.comentario ? (Perfil.pode('prontuario') ? esc(s.comentario) : `<i>${CRM.coment(s)}</i>`) : '<i>sem comentário</i>'}</span><small>${fmtDate(s.data)}${s.nota <= 6 ? (CRM.tratado(s) ? ' · retorno dado' : ' · <a href="#/crm/hoje/cuidar">falta retorno</a>') : ''}</small></div></div>`).join('') : '<div class="muted small">As respostas aparecem aqui.</div>'}</div></div>`;
   },
 };
 Pages.crm = {
@@ -360,12 +367,18 @@ Pages.crm = {
     const tabs = [['hoje', 'Falar hoje', 'wa'], ['captacao', 'Interessados', 'crmFunnel'], ['indicacoes', 'Indicações', 'crmShare'], ['satisfacao', 'Satisfação', 'crmSmile']];
     return `<div class="tabs crm-tabs">${tabs.map(([k, l, ic]) => `<a href="#/crm/${k}" class="${tab === k ? 'on' : ''}">${icon(ic, 17)} ${l}</a>`).join('')}</div>${CrmUI[tab](fila)}`;
   },
-  after() { const f = $('.crm-filas'), a = f && $('a.on', f); if (a && f.scrollWidth > f.clientWidth) f.scrollLeft = a.offsetLeft - f.offsetLeft - 14; },
+  // no iPhone a aba e a fila abertas podem estar fora da tela: traz para a vista
+  after() { const t = $('#main .crm-tabs a.on'); if (t) t.parentNode.scrollLeft = t.offsetLeft - t.parentNode.offsetLeft - t.parentNode.clientWidth / 2 + t.clientWidth / 2; const f = $('.crm-filas'), a = f && $('a.on', f); if (a && f.scrollWidth > f.clientWidth) f.scrollLeft = a.offsetLeft - f.offsetLeft - 14; },
 };
 
 /* ======================= Janelas ======================= */
 const CRM_ROT = { confirmacao: 'Confirmar presença', lembrete: 'Lembrete', aniversario: 'Aniversário', retorno: 'Retorno', inativo: 'Sumidos', cobranca: 'Pagamentos', pos1: 'Dia seguinte', pos7: 'Uma semana depois', faltou: 'Faltou', orcamentoParado: 'Orçamento parado', avaliacao: 'Avaliação no Google', lead: 'Interessados', cuidar: 'Nota baixa', indicacao: 'Agradecer indicação' };
-App.crmModelo = (k, depois) => UI.modal({ title: `Modelo: ${CRM_ROT[k] || k}`, body: `${F.textarea('Texto usado para todos', 'txt', CRM.tpl(k), { rows: 7 })}<p class="muted small">O que está entre chaves é trocado sozinho: {{nome}}, {{profissional}}, {{clinica}}, {{procedimento}}, {{data}}, {{hora}}${k === 'avaliacao' ? ', {{link}}' : ''}${k === 'cobranca' ? ', {{valor}}, {{vencimento}}' : ''}${k === 'retorno' ? ', {{ultima}}' : ''}${k === 'indicacao' ? ', {{indicado}}' : ''}.</p>`,
+/* etiquetas e prévia são as de Configurações, Mensagens; aqui entram só os dados que cada fila preenche */
+const CRM_VARS = { pos1: 'data hora procedimento', pos7: 'data hora procedimento', faltou: 'data hora procedimento', orcamentoParado: 'data procedimento total', avaliacao: 'link', lead: 'procedimento', cuidar: '', indicacao: 'indicado' };
+CRM.vars = k => { CFG_ROT.link ??= 'Link de avaliação'; CFG_ROT.indicado ??= 'Quem foi indicado'; CfgPrevia.tem[k] ??= CRM_VARS[k] || ''; return ['nome', 'clinica', 'profissional', ...CfgPrevia.tem[k].split(' ').filter(Boolean)]; };
+CRM.previa = (k, t) => { const v = CRM.vars(k), ex = { link: S().linkAvaliacao || 'https://g.page/r/exemplo', indicado: 'Ana', ...(CRM_VARS[k] ? { data: fmtDate(addDays(todayISO(), -1)).slice(0, 5) } : {}) }; return CfgPrevia.html(k, String(t || '').replace(/\{\{(\w+)\}\}/g, (m, n) => ex[n] && v.includes(n) ? ex[n] : m)); };
+App.crmModelo = (k, depois) => UI.modal({ title: `Modelo: ${CRM_ROT[k] || k}`, body: `${F.textarea('Texto usado para todos', 'txt', CRM.tpl(k), { rows: 6 })}<div class="fld mt"><span>Acrescentar ao texto</span>${cfgChips(CRM.vars(k))}</div><p class="muted small">O app troca as partes entre chaves pelos dados de cada paciente. Evite citar o procedimento: outra pessoa pode ler a mensagem na tela do celular.</p><div class="fld"><span>Como o paciente recebe</span><div data-previa aria-live="polite">${CRM.previa(k, CRM.tpl(k))}</div></div>`,
+  onOpen: m => { cfgInserir(m); $('[name=txt]', m).addEventListener('input', e => $('[data-previa]', m).innerHTML = CRM.previa(k, e.target.value)); },
   left: CRM_MSGS[k] ? [{ label: 'Voltar ao padrão', cls: 'ghost', onClick: () => { delete S().msgs[k]; saveS(); depois?.(); } }] : [],
   actions: [{ label: 'Salvar modelo', cls: 'primary', onClick: m => { const v = F.read(m).txt; if (!v) { UI.toast('Escreva a mensagem', 'err'); return false; } S().msgs[k] = v; saveS(); UI.toast('Modelo salvo'); depois?.(); } }] });
 App.crmAjustes = () => UI.modal({ title: 'Ajustes do relacionamento', body: `<div class="form">${F.input('Link de avaliação do Google', 'link', S().linkAvaliacao || '', { ph: 'https://g.page/r/...', type: 'url', attrs: 'inputmode="url" autocapitalize="off"' })}<div class="muted small">No Perfil da Empresa no Google, procure a opção de pedir avaliações e copie o link que aparece.</div>
@@ -411,8 +424,8 @@ App.crmPesquisa = (pid, agId = '') => {
   const sair = () => { el.remove(); $('#app').inert = false; refresh(); if (S().pin && typeof Lock !== 'undefined') Lock.show(); };
   const rod = '<button type="button" class="crm-k-sair" data-sair>Equipe: segure para sair</button>';
   const liga = () => { const b = $('[data-sair]', el); let tm; const ini = () => { b.classList.add('on'); tm = setTimeout(sair, 1000); }, fim = () => { b.classList.remove('on'); clearTimeout(tm); }; b.onpointerdown = ini; b.onpointerup = b.onpointerleave = b.onpointercancel = fim; b.oncontextmenu = e => e.preventDefault(); b.onkeydown = e => { if (e.key === 'Enter' && !e.repeat) ini(); }; b.onkeyup = fim; };
-  el.innerHTML = `<div class="crm-k-in">${c.logoCompleto ? `<img src="${c.logoCompleto}" alt="">` : ''}<h2>${esc(p.nome.split(' ')[0])}, de 0 a 10, qual a chance de você nos indicar para um amigo ou familiar?</h2><div class="crm-k-n" role="group" aria-label="Nota">${Array.from({ length: 11 }, (_, i) => `<button type="button" data-n="${i}" aria-pressed="false">${i}</button>`).join('')}</div><div class="crm-k-e"><span>Pouco provável</span><span>Com certeza</span></div><label class="hide" data-co><span>Quer contar o motivo? (opcional)</span><textarea rows="3"></textarea></label><button type="button" class="btn primary crm-k-ok" disabled>Enviar</button></div>${rod}`;
-  document.body.appendChild(el); $('#app').inert = true; liga();
+  el.innerHTML = `<div class="crm-k-in">${c.logoCompleto ? `<img src="${esc(c.logoCompleto)}" alt="">` : ''}<h2>${esc(p.nome.split(' ')[0])}, de 0 a 10, qual a chance de você nos indicar para um amigo ou familiar?</h2><div class="crm-k-n" role="group" aria-label="Nota">${Array.from({ length: 11 }, (_, i) => `<button type="button" data-n="${i}" aria-pressed="false">${i}</button>`).join('')}</div><div class="crm-k-e"><span>Pouco provável</span><span>Com certeza</span></div><label class="hide" data-co><span>Quer contar o motivo? (opcional)</span><textarea rows="3"></textarea></label><button type="button" class="btn primary crm-k-ok" disabled>Enviar</button></div>${rod}`;
+  document.body.appendChild(el); limpaPapel(); $('#app').inert = true; liga();
   $$('[data-n]', el).forEach(b => b.onclick = () => { nota = +b.dataset.n; $$('[data-n]', el).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); $('[data-co]', el).classList.remove('hide'); $('.crm-k-ok', el).disabled = false; });
   $('.crm-k-ok', el).onclick = () => { if (nota === null) return; CRM.salvarNota({ pacienteId: pid, agendamentoId: agId, nota, comentario: $('textarea', el).value }); el.innerHTML = `<div class="crm-k-in">${icon('heart', 56, 1.4)}<h2>Obrigada, ${esc(p.nome.split(' ')[0])}!</h2><p>Sua resposta foi registrada. Pode devolver o iPad.</p></div>${rod}`; liga(); };
 };
@@ -426,6 +439,6 @@ DEMO_EXTRA.push((ps, t) => {
   L('Aline Castro', 'Instagram', 'Toxina botulínica', 'conversando', 4, -1, 'Mandar valores'); L('Sônia Prado', 'Indicação de paciente', 'Lentes de contato', 'conversando', 6, 2, 'Ligar à tarde', { indicadoPorId: ps[0].id });
   L('Débora Leal', 'Instagram', 'Clareamento', 'avaliacao', 9, 1, 'Ver se compareceu'); L('Marcos Pinho', 'WhatsApp', 'Limpeza', 'perdeu', 20, null, '', { motivoPerda: 'Parou de responder', fechadoEm: addDays(t, -10) }); L('Elaine Rocha', 'Instagram', 'Bioestimulador', 'perdeu', 32, null, '', { motivoPerda: 'Preço', fechadoEm: addDays(t, -25) });
   L('Camila Barbosa', 'Indicação de paciente', 'Skinbooster', 'fechou', 40, null, '', { fechadoEm: addDays(t, -30), pacienteId: ps[11].id }); L('Gabriela Martins', 'Instagram', 'Toxina botulínica', 'fechou', 70, null, '', { fechadoEm: addDays(t, -60), pacienteId: ps[9].id });
-  [[0, 10, 'Atendimento cuidadoso, me senti muito segura.', 4], [3, 9, '', 8], [6, 10, 'Amei o resultado!', 12], [9, 8, 'Tudo ótimo, só esperei um pouco.', 15], [1, 10, '', 21], [5, 7, '', 26], [4, 9, 'Explica tudo com calma.', 33], [2, 5, 'Esperei 40 minutos para ser atendido.', 2]].forEach(([i, nota, comentario, d]) => { const s = DB.put('surveys', { pacienteId: ps[i].id, agendamentoId: '', nota, comentario, canal: 'ipad', data: addDays(t, -d) }); if (nota <= 6) { const k = DB.put('tasks', { titulo: `Ligar para ${ps[i].nome}: deu nota ${nota} na pesquisa`, obs: comentario, prazo: t, pacienteId: ps[i].id, prioridade: 'alta', origem: 'pesquisa', pesquisaId: s.id, criadoEm: addDays(t, -d) }); s.tarefaId = k.id; DB.put('surveys', s); } });
+  [[0, 10, 'Atendimento cuidadoso, me senti muito segura.', 4], [3, 9, '', 8], [6, 10, 'Amei o resultado!', 12], [9, 8, 'Tudo ótimo, só esperei um pouco.', 15], [1, 10, '', 21], [5, 7, '', 26], [4, 9, 'Explica tudo com calma.', 33], [2, 5, 'Esperei 40 minutos para ser atendido.', 2]].forEach(([i, nota, comentario, d]) => { const s = DB.put('surveys', { pacienteId: ps[i].id, agendamentoId: '', nota, comentario, canal: 'ipad', data: addDays(t, -d) }); if (nota <= 6) { const k = DB.put('tasks', { titulo: `Ligar para ${ps[i].nome}: deu nota ${nota} na pesquisa`, obs: 'O comentário está em Relacionamento, Satisfação.', prazo: t, pacienteId: ps[i].id, prioridade: 'alta', origem: 'pesquisa', pesquisaId: s.id, criadoEm: addDays(t, -d) }); s.tarefaId = k.id; DB.put('surveys', s); } });
   DB.put('budgets', { pacienteId: ps[7].id, data: addDays(t, -12), validade: addDays(t, 18), status: 'Em aberto', itens: DB.all('procedures').filter(p => /^Clareamento em/.test(p.nome)).map(p => ({ procId: p.id, nome: p.nome, dente: '', qtd: 1, valor: p.preco })), desconto: 0, condicoes: '', obs: '' });
 });

@@ -91,13 +91,14 @@ function configurar(html, tipo) {
   const c = tipo ? { tipo, supabase: { url: 'https://teste.supabase.co', key: 'chave-teste' }, firebase: { apiKey: 'chave-teste', projectId: 'teste' } } : { tipo: 'supabase', supabase: { url: '', key: '' }, firebase: { apiKey: '', projectId: '' } };
   html = html.replace(re, () => `const NUVEM = ${JSON.stringify(c)};`).replace(/https:\/\/[a-z0-9]+\.supabase\.co/g, 'https://teste.supabase.co'); return html;
 }
-async function abrir({ dir, demo = true, viewport = 'ipad', nuvem = criarNuvem(), escala = 1, tema, login = true, nuvemLigada = true, semear = null, sw = 'block', tipo = nuvem.tipo } = {}) {
+async function abrir({ dir, demo = true, viewport = 'ipad', nuvem = criarNuvem(), escala = 1, tema, login = true, nuvemLigada = true, semear = null, sw = 'block', tipo = nuvem.tipo, toqueDuplo = false } = {}) {
   const serve = { tipo, dir }; // serve.tipo pode mudar no meio do teste, como numa atualização do app
-  const srv = http.createServer((q, s) => { let f = path.join(serve.dir, decodeURIComponent(q.url.split('?')[0])); if (f.endsWith('/')) f += 'index.html'; fs.readFile(f, (e, b) => { s.writeHead(e ? 404 : 200, { 'content-type': TIPOS[f.split('.').pop()] || 'text/plain' }); if (!e && f.endsWith('index.html')) b = configurar(b.toString(), nuvemLigada ? serve.tipo : ''); s.end(e ? '' : b); }); });
+  const srv = http.createServer((q, s) => { let f = path.join(serve.dir, decodeURIComponent(q.url.split('?')[0])); if (/[\\/]$/.test(f)) f += 'index.html'; fs.readFile(f, (e, b) => { s.writeHead(e ? 404 : 200, { 'content-type': TIPOS[f.split('.').pop()] || 'text/plain' }); if (!e && f.endsWith('index.html')) b = configurar(b.toString(), nuvemLigada ? serve.tipo : ''); s.end(e ? '' : b); }); });
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); const url = `http://127.0.0.1:${srv.address().port}/`;
   const br = await chromium.launch({ args: ['--proxy-server=http://127.0.0.1:9', '--proxy-bypass-list=127.0.0.1;localhost'] }); const ctx = await br.newContext({ viewport: VP[viewport] || viewport, deviceScaleFactor: escala, hasTouch: viewport !== 'desktop', locale: 'pt-BR', timezoneId: 'America/Belem', serviceWorkers: sw });
   await ligarMock(ctx, nuvem); const page = await ctx.newPage(); const erros = [];
   page.on('pageerror', e => erros.push('pageerror: ' + e.message)); page.on('console', m => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && erros.push('console: ' + m.text()));
+  if (!toqueDuplo) await page.addInitScript(() => addEventListener('DOMContentLoaded', () => { try { UI.toqueDuplo = 0; } catch {} })); // o robô toca mais rápido que uma pessoa; a proteção é testada em nucleo.js
   await page.addInitScript(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1; }; const o = window.open; window.open = (...a) => { (window.__opened = window.__opened || []).push(a[0]); return null; }; });
   if (semear) { await page.goto(url + 'icon-180.png'); await semear(page); } // prepara o aparelho antes de o app abrir
   await page.goto(url); await page.waitForSelector('.gate form, #main');

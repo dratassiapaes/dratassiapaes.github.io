@@ -2,7 +2,7 @@
    Dados em paciente.odontograma[n] = { faces: {V:'carie'...}, status, obs, marks? }
    - status: campo original (uma situação por dente), continua sendo gravado.
    - marks (novo, opcional): várias situações por dente, { canal:'ok', coroa:'plan', periapical:'c' } (c = condição, plan = a realizar, ok = realizado).
-   Histórico em paciente.odoHist = [{ n, d: data, a: antes, b: depois }] (um registro por dente e por dia). */
+   Histórico em paciente.odoHist = [{ n, d: data, a: antes, b: depois, em: última mudança do dia, por: quem marcou }] (um registro por dente e por dia; em e por são opcionais). */
 Object.assign(ICONS, {
   odUndo: '<path d="M8 5 3.5 9.5 8 14"/><path d="M4 9.5h10a6 6 0 0 1 0 12h-3"/>',
   odErase: '<path d="m8.5 19.5-5-5L14 4l6.5 6.5-9 9z"/><path d="M8.5 9.5 15 16M8 20h12"/>',
@@ -30,6 +30,15 @@ const Odo = {
   faceLabel(n, f) { return { V: 'Vestibular', L: this.isUp(n) ? 'Palatina' : 'Lingual', M: 'Mesial', D: 'Distal', O: 'Oclusal', I: 'Incisal' }[f] || f; },
   nome(n) { n = +n; const u = n % 10, dec = this.isDec(n); const t = dec ? ['', 'incisivo central', 'incisivo lateral', 'canino', '1º molar', '2º molar'][u] : ['', 'incisivo central', 'incisivo lateral', 'canino', '1º pré-molar', '2º pré-molar', '1º molar', '2º molar', '3º molar (siso)'][u]; return `${t} ${this.isUp(n) ? 'superior' : 'inferior'} ${this.isRight(n) ? 'direito' : 'esquerdo'}${dec ? ' (de leite)' : ''}`; },
   dentesDe: s => (String(s || '').match(/\b[1-8][1-8]\b/g) || []).filter(x => +x[0] < 5 || +x[1] < 6),
+  // faces escritas ao lado de cada dente: "16 (OD), 26 O, 11 mesial"
+  facesDe(s) {
+    const t = String(s || ''), ms = [...t.matchAll(/\b([1-8][1-8])\b/g)], out = {}, P = { vestib: 'V', lingu: 'L', palat: 'L', mesi: 'M', dist: 'D', oclus: 'O', incis: 'I' };
+    ms.forEach((x, i) => {
+      const cauda = t.slice(x.index + 2, ms[i + 1]?.index ?? t.length), m = cauda.match(/^\s*(?:[-:/]\s*)?(?:\(\s*([VLPMDOI]{1,5})\s*\)|([VLPMDOI]{1,5})(?![A-Za-zÀ-ú]))/) || cauda.match(/^\s*\(\s*([vlpmdoi]{1,5})\s*\)/), centro = this.faceNames(+x[1]).center;
+      const fs = (m ? [...(m[1] || m[2]).toUpperCase().replace(/P/g, 'L')] : (norm(cauda).match(/vestib|lingu|palat|mesi|dist|oclus|incis/g) || []).map(w => P[w])).map(f => 'OI'.includes(f) ? centro : f);
+      out[x[1]] = [...new Set([...(out[x[1]] || ''), ...fs])].join('');
+    }); return out;
+  },
 
   /* ---- leitura e gravação de um dente ---- */
   le(d) {
@@ -52,13 +61,13 @@ const Odo = {
   },
   // aplica fn(e) em cada dente, com histórico e desfazer
   muda(pid, ns, fn, txt = '') {
-    const p = pac(pid); if (!p) return false; p.odontograma = p.odontograma || {}; const hist = p.odoHist = p.odoHist || [], hoje = todayISO(), un = [];
+    const p = pac(pid); if (!p) return false; p.odontograma = p.odontograma || {}; const hist = p.odoHist = p.odoHist || [], hoje = todayISO(), un = [], em = new Date().toISOString(), eu = Pront.autor(), quem = h => { h.em = em; h.por = !h.por || h.por.split(', ').includes(eu) ? h.por || eu : h.por + ', ' + eu; return h; };
     ns.forEach(n => {
       n = +n; const antes = p.odontograma[n] ? clone(p.odontograma[n]) : null, e = this.le(antes); fn(e, n); const dep = this.monta(e);
       if (this.igual(antes, dep)) return;
-      const i = hist.findIndex(h => h.n === n && h.d === hoje); un.push({ n, antes, h: i >= 0 ? clone(hist[i]) : null });
+      const i = hist.findIndex(h => h.n === n && h.d === hoje); un.push({ n, antes, em, h: i >= 0 ? clone(hist[i]) : null });
       if (dep) p.odontograma[n] = dep; else delete p.odontograma[n];
-      if (i >= 0) { hist[i].b = clone(dep); if (this.igual(hist[i].a, dep)) hist.splice(i, 1); } else hist.push({ n, d: hoje, a: antes, b: clone(dep) });
+      if (i >= 0) { quem(hist[i]).b = clone(dep); if (this.igual(hist[i].a, dep)) hist.splice(i, 1); } else hist.push(quem({ n, d: hoje, a: antes, b: clone(dep) }));
     });
     if (!un.length) return false;
     this._undo.push({ pid, un, txt }); if (this._undo.length > 40) this._undo.shift();
@@ -68,7 +77,7 @@ const Odo = {
   desfazer(pid) {
     const i = this._undo.findLastIndex ? this._undo.findLastIndex(u => u.pid === pid) : this._undo.map(u => u.pid).lastIndexOf(pid); if (i < 0) return UI.toast('Nada para desfazer');
     const [u] = this._undo.splice(i, 1), p = pac(pid), hoje = todayISO();
-    u.un.forEach(({ n, antes, h }) => { if (antes) p.odontograma[n] = antes; else delete p.odontograma[n]; p.odoHist = (p.odoHist || []).filter(x => !(x.n === n && x.d === hoje)); if (h) p.odoHist.push(h); });
+    u.un.forEach(({ n, antes, em, h }) => { if (antes) p.odontograma[n] = antes; else delete p.odontograma[n]; p.odoHist = (p.odoHist || []).filter(x => !(x.n === n && x.d === hoje && x.em === em)); if (h) p.odoHist.push(h); });
     DB.put('patients', p); UI.toast('Desfeito' + (u.txt ? ': ' + u.txt : '')); this.redraw(p);
   },
   // estado do odontograma ao fim de um dia (desfaz o histórico posterior)
@@ -127,7 +136,7 @@ const Odo = {
     let base = '', topo = '';
     Object.keys(P).forEach(pos => {
       const f = fn[pos], v = e.faces[f], col = v && (this.FACE_TOOLS[v]?.[1] || '#999'), [x, y] = C[pos], borda = v === 'trocar' || v === 'restaurar' || v === 'selante_fazer';
-      const path = `<path class="od-face" data-f="${f}" d="${P[pos]}" ${v ? `style="fill:${col}${borda ? `;stroke:${ODO_RED};stroke-width:${(v === 'trocar' ? 3 : 1.8) * w}` : ''}"` : ''}><title>${n} ${this.faceLabel(n, f)}</title></path>`;
+      const path = `<path class="od-face" data-f="${f}" ${letras ? `role="button" tabindex="0" aria-label="${this.faceLabel(n, f)}: ${v ? this.FACE_TOOLS[v]?.[0] || 'marcada' : 'sem marcação'}"` : ''} d="${P[pos]}" ${v ? `style="fill:${col}${borda ? `;stroke:${ODO_RED};stroke-width:${(v === 'trocar' ? 3 : 1.8) * w}` : ''}"` : ''}><title>${n} ${this.faceLabel(n, f)}</title></path>`;
       if (borda) topo += path; else base += path;
       const t = v === 'selante' || v === 'selante_fazer' ? 'S' : '';
       if (letras) topo += `<text class="od-fl${v && !['restaurar', 'selante_fazer', 'selante'].includes(v) ? ' od-claro' : ''}" x="${x}" y="${y}" dy=".35em">${n && this.isUp(n) && f === 'L' ? 'P' : f}</text>`;
@@ -138,10 +147,10 @@ const Odo = {
     return `<g ${(e.marks.ausente && !e.marks.implante && !e.marks.ponte && !e.marks.ppr) || e.marks.nirr ? 'opacity=".3"' : ''}>${base}${topo}</g>`;
   },
   CEL: 54, ALT: 154,
-  tooth(n, d, x, y, sel) {
+  tooth(n, d, x, y, sel, a11y = '') {
     const up = this.isUp(n), w = this.CEL, obs = d && d.obs;
-    return `<g class="od-cel" data-n="${n}" transform="translate(${x} ${y})"><rect class="od-hit${sel ? ' on' : ''}" x="1" y="0" width="${w - 2}" height="${this.ALT}" rx="10"/>
-      <text class="od-num" data-num="1" x="${w / 2}" y="${up ? 13 : this.ALT - 5}">${n}</text>${obs ? `<circle cx="${w - 9}" cy="${up ? 9 : this.ALT - 9}" r="3.6" fill="#c7801f"/>` : ''}
+    return `<g class="od-cel" data-n="${n}" ${a11y} transform="translate(${x} ${y})"><rect class="od-hit${sel ? ' on' : ''}" x="1" y="0" width="${w - 2}" height="${this.ALT}" rx="10"/>
+      <text class="od-num" data-num="1" x="${w / 2}" y="${up ? 13 : this.ALT - 5}">${n}</text>${obs ? `<path d="M${w - 9} ${(up ? 9 : this.ALT - 9) - 5}l5 5-5 5-5-5z" fill="#12726d" stroke="#fff" stroke-width=".8"/>` : ''}
       <g transform="translate(0 ${up ? 16 : 46})">${this.art(n, d)}</g><g transform="translate(6 ${up ? 109 : 3})">${this.faces(n, d)}</g></g>`;
   },
   // fileiras visíveis para a dentição (e quadrante) escolhidos
@@ -156,11 +165,13 @@ const Odo = {
     if (a && b) return 'mista'; if (b) return state.odoDec ? 'dec' : 'mista'; const i = p.nascimento ? +idade(p.nascimento) : 99; return !a && i < 6 ? 'dec' : i < 12 ? 'mista' : 'perm';
   },
   svg(p, interactive = true, o = {}) {
-    const od = o.od || p.odontograma || {}, rows = this.fileiras(o.dent || this.dentDe(p), o.quad || 0), w = this.CEL, gap = o.quad ? 0 : 16, tem8 = rows.some(r => !r.dec), cols = (tem8 ? 8 : 5) * (o.quad ? 1 : 2), W = cols * w + gap + 8, sel = interactive ? this.selecao() : [];
+    const od = o.od || p.odontograma || {}, rows = this.fileiras(o.dent || this.dentDe(p), o.quad || 0), w = this.CEL, gap = o.quad ? 0 : 16, tem8 = rows.some(r => !r.dec), cols = (tem8 ? 8 : 5) * (o.quad ? 1 : 2), W = cols * w + gap + 8, sel = interactive ? this.selecao() : [], todos = rows.flatMap(r => r.t), foco = todos.includes(state.odoTab) ? state.odoTab : todos.includes(sel[0]) ? sel[0] : todos[0];
+    // um dente por vez na ordem do Tab; as setas andam pelos outros
+    const a11y = n => interactive ? `role="button" tabindex="${n === foco ? 0 : -1}" aria-pressed="${sel.includes(n)}" aria-label="${esc(`Dente ${n}, ${this.nome(n)}: ${[...this.partes(od[n]), od[n]?.obs ? 'tem anotação' : ''].filter(Boolean).join(', ') || 'sem marcações'}`)}"` : '';
     let y = 4, s = '', meio = 0;
     rows.forEach((r, i) => {
       if (i && r.up !== rows[i - 1].up) { y += 8; meio = y; y += 8; } else if (i) y += 4;
-      r.t.forEach((n, j) => { const dir = o.quad ? 0 : j >= r.t.length / 2, rec = r.dec && tem8 ? (o.quad ? ([1, 4].includes(o.quad) ? 3 : 0) : 3) : 0; s += this.tooth(n, od[n], 4 + (rec + j) * w + (dir ? gap : 0), y, sel.includes(n)); });
+      r.t.forEach((n, j) => { const dir = o.quad ? 0 : j >= r.t.length / 2, rec = r.dec && tem8 ? (o.quad ? ([1, 4].includes(o.quad) ? 3 : 0) : 3) : 0; s += this.tooth(n, od[n], 4 + (rec + j) * w + (dir ? gap : 0), y, sel.includes(n), a11y(n)); });
       y += this.ALT;
     });
     const g = `${meio ? `<path class="od-eixo" d="M4,${meio}H${W - 4}"/>` : ''}${o.quad ? '' : `<path class="od-eixo" d="M${W / 2},4V${y}"/>`}`;
@@ -172,12 +183,12 @@ const Odo = {
     return `<svg class="od-svg od-mini alto" viewBox="0 0 54 94">${this.art(n, { marks: { [kk]: modo === 'plan' ? 'plan' : 'ok' } })}</svg>`;
   },
   listaHTML(p, od = p.odontograma || {}) {
-    const items = Object.keys(od).sort((a, b) => a - b).map(n => { const parts = this.partes(od[n]); if (od[n].obs) parts.push('Obs.: ' + od[n].obs); return parts.length ? `<tr data-n="${n}"><td><b>${n}</b></td><td>${esc(parts.join(' · '))}</td></tr>` : ''; }).join('');
+    const items = Object.keys(od).sort((a, b) => a - b).map(n => { const parts = this.partes(od[n]); if (od[n].obs) parts.push('Obs.: ' + od[n].obs); return parts.length ? `<tr data-n="${n}" tabindex="0"><td><b>${n}</b></td><td>${esc(parts.join(' · '))}</td></tr>` : ''; }).join('');
     return items ? `<table class="tbl" style="margin-top:10px"><tr><th style="width:70px">Dente</th><th>Situação</th></tr>${items}</table>` : '';
   },
   legendaHTML() {
     const L = (t, c) => `<span><i style="background:${c}"></i>${t}</span>`;
-    return `<div class="od-leg">${L('Vermelho: a realizar', ODO_RED)}${L('Azul: realizado ou já existente', ODO_BLUE)}${L('Fratura', '#e08a1e')}${L('Lesão cervical / incluso', '#9b6bc4')}${L('Raiz residual / lesão periapical', '#a8571f')}${L('Ausente', '#8c7d77')}${L('Tem anotação', '#c7801f')}</div>`;
+    return `<div class="od-leg">${L('Vermelho: a realizar', ODO_RED)}${L('Azul: realizado ou já existente', ODO_BLUE)}${L('Fratura', '#e08a1e')}${L('Lesão cervical / incluso', '#9b6bc4')}${L('Raiz residual / lesão periapical', '#a8571f')}${L('Ausente', '#8c7d77')}<span><i class="od-nota"></i>Tem anotação</span></div>`;
   },
 
   /* ---- interação ---- */
@@ -199,6 +210,16 @@ const Odo = {
     else if (f && (!dedo || px >= 88)) this.aplica([n], [f]);
     this.redraw(pac(pid)); this.mostraLupa(c.dataset.n);
   },
+  // teclado: Enter ou espaço marca, setas andam pela arcada e trocam de arcada
+  tecla(ev) {
+    const c = ev.target.closest('.od-cel'), n = c && +c.dataset.n; if (!c || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const vai = x => { state.odoTab = x; this.foca(`#odoBox .od-cel[data-n="${x}"]`); };
+    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); state.odoTab = n; this._ptr = ''; this.toque({ target: c }); return vai(n); }
+    const rows = this.fileiras(this.dentDe(pac(state.curPid)), state.odoQuad || 0).map(r => r.t), i = rows.findIndex(r => r.includes(n)), j = rows[i].indexOf(n), l = { ArrowLeft: rows[i][j - 1], ArrowRight: rows[i][j + 1], ArrowUp: rows[i - 1]?.[Math.round(j * (rows[i - 1].length - 1) / (rows[i].length - 1))], ArrowDown: rows[i + 1]?.[Math.round(j * (rows[i + 1].length - 1) / (rows[i].length - 1))], Home: rows[i][0], End: rows[i][rows[i].length - 1] };
+    if (!(ev.key in l)) return; ev.preventDefault(); if (l[ev.key]) vai(l[ev.key]);
+  },
+  teclaFace(ev) { const f = ev.target.dataset?.f; if (!f || (ev.key !== 'Enter' && ev.key !== ' ')) return; ev.preventDefault(); this.naLupa(f); this.foca(`#odoLupa .od-face[data-f="${f}"]`); },
+  foca(s) { const e = $(s); if (!e) return; if (e.matches('.od-cel')) $$('#odoBox .od-cel').forEach(x => x.setAttribute('tabindex', x === e ? 0 : -1)); e.focus(); },
   mostraLupa(n) { // a lupa flutua no rodapé: garante que o dente tocado continue visível
     requestAnimationFrame(() => { const c = $(`#odoBox .od-cel[data-n="${n}"]`), l = $('#odoLupa .od-lupa'); if (!c || !l) return; const a = c.getBoundingClientRect(), b = l.getBoundingClientRect(); if (a.bottom > b.top - 6) window.scrollBy({ top: a.bottom - b.top + 10, behavior: 'smooth' }); });
   },
@@ -224,14 +245,14 @@ const Odo = {
   selGrupo(g) { const l = this.fileiras(this.dentDe(pac(state.curPid)), state.odoQuad).flatMap(r => r.t); state.odoSel = l.filter(n => g === 'todos' || (g === 'sup' ? this.isUp(n) : g === 'inf' ? !this.isUp(n) : false)); this.redraw(pac(state.curPid)); },
   lupaHTML(p) {
     const ns = this.selecao(), multi = state.odoMulti; if (!ns.length && !multi) return ''; const n = ns[0], d = n && !multi ? (p.odontograma || {})[n] : null, e = this.le(d), face = this.ehFace(), t = state.odoTool;
-    const ap = `<button class="btn primary" ${ns.length ? '' : 'disabled'} onclick="Odo.aplicarSel()">${icon(t === 'limpar' ? 'odErase' : 'check', 18)} ${t === 'limpar' ? 'Apagar marcações' : esc(this.nomeTool()) + (this.modo() === 'plan' && t !== 'extrair' ? ' (a realizar)' : '')}</button>`;
+    const ap = `<button class="btn primary" ${ns.length ? '' : 'disabled'} onclick="Odo.aplicarSel()">${icon(t === 'limpar' ? 'odErase' : 'plus', 18)} ${t === 'limpar' ? 'Apagar marcações' : 'Marcar: ' + esc(this.nomeTool()) + (this.modo() === 'plan' && t !== 'extrair' ? ' (a realizar)' : '')}</button>`;
     if (multi) return `<div class="od-lupa"><div class="od-lh"><div class="grow"><b>${ns.length ? `${ns.length} dente(s) selecionado(s)` : 'Toque nos dentes para selecionar'}</b><div class="small muted">${ns.length ? [...ns].sort((a, b) => a - b).join(', ') : 'Depois escolha o que aplicar em todos de uma vez'}</div></div><button class="btn ghost icon" onclick="Odo.fecha()" aria-label="Fechar seleção">${icon('x')}</button></div>
       <div class="btns"><button class="btn" onclick="Odo.selGrupo('sup')">Superiores</button><button class="btn" onclick="Odo.selGrupo('inf')">Inferiores</button><button class="btn" onclick="Odo.selGrupo('todos')">Todos</button><button class="btn ghost" onclick="Odo.selGrupo('')">Nenhum</button></div>
       <div class="od-apl">${face ? `<span class="small bold">Aplicar “${esc(this.nomeTool())}” na face:</span><div class="btns">${[['V', 'Vestibular'], ['L', 'Palatina / lingual'], ['M', 'Mesial'], ['D', 'Distal'], ['C', 'Oclusal / incisal']].map(([f, l]) => `<button class="btn" ${ns.length ? '' : 'disabled'} onclick="Odo.naLupa('${f}')">${l}</button>`).join('')}</div>` : ap}</div></div>`;
     const chip = (tipo, k, l, c) => `<button class="od-ch" onclick="Odo.tira('${tipo}','${k}')" aria-label="Retirar ${esc(l)}"><i style="background:${c}"></i>${esc(l)}${icon('x', 14)}</button>`;
     const cs = Object.entries(e.marks).map(([k, st]) => chip('marks', k, this.rot(k, st), this.CONDS.includes(k) ? this.TOOTH_TOOLS[k][1] : st === 'plan' ? ODO_RED : ODO_BLUE)).join('') + Object.entries(e.faces).map(([f, v]) => chip('faces', f, `${this.FACE_TOOLS[v]?.[0] || v} · ${this.faceLabel(n, f)}`, this.FACE_TOOLS[v]?.[1] || '#999')).join('');
     return `<div class="od-lupa"><div class="od-lh"><button class="btn ghost icon" onclick="Odo.anda(-1)" aria-label="Dente anterior">${icon('left')}</button><div class="grow center"><b class="od-ln">${n}</b> <span class="od-lnome">${this.nome(n)}</span></div><button class="btn ghost icon" onclick="Odo.anda(1)" aria-label="Próximo dente">${icon('right')}</button><button class="btn ghost icon" onclick="Odo.fecha()" aria-label="Fechar">${icon('x')}</button></div>
-      <div class="od-lc"><svg class="od-svg od-big" viewBox="-4 -4 108 108" onclick="const f=event.target.dataset.f;f&&Odo.naLupa(f)">${this.faces(n, d, 100, { letras: true })}</svg>
+      <div class="od-lc"><svg class="od-svg od-big" viewBox="-4 -4 108 108" onclick="const f=event.target.dataset.f;f&&Odo.naLupa(f)" onkeydown="Odo.teclaFace(event)">${this.faces(n, d, 100, { letras: true })}</svg>
       <div class="od-li"><div class="small muted">${face ? `Toque na face para marcar <b>${esc(this.nomeTool())}</b>` : t === 'limpar' ? 'Toque na face para apagar só ela' : 'Marcação para o dente inteiro'}</div>${face ? '' : ap}
         <div class="od-chs">${cs || '<span class="small muted">Sem marcações neste dente.</span>'}</div>${e.obs ? `<div class="small prewrap">${icon('edit', 14)} ${esc(e.obs)}</div>` : ''}
         <button class="btn" onclick="Odo.info(${n})">${icon('history', 18)} Histórico e anotação</button></div></div></div>`;
@@ -242,7 +263,7 @@ const Odo = {
   toolsHTML(p) {
     const m = this.modo(), t = state.odoTool, tem = this._undo.some(u => u.pid === p.id);
     return `<div class="od-bar od-bmodo"><div class="seg od-seg od-modo">${Object.entries(this.MODOS).map(([k, [l]]) => `<button class="${m === k ? 'on' : ''}" onclick="Odo.setModo('${k}')"><i class="od-bol ${k}"></i>${l}</button>`).join('')}</div><div class="grow"></div>
-      <div class="btns od-edit"><button class="btn ${state.odoMulti ? 'od-on' : ''}" onclick="Odo.multi()">${icon('odMulti', 18)} Vários dentes</button><button class="btn ${t === 'limpar' ? 'od-on' : ''}" onclick="Odo.setTool('limpar')">${icon('odErase', 18)} Apagar</button><button class="btn" ${tem ? '' : 'disabled'} onclick="Odo.desfazer('${p.id}')">${icon('odUndo', 18)} Desfazer</button></div></div>
+      <div class="btns od-edit"><button class="btn ${state.odoMulti ? 'od-on' : ''}" aria-pressed="${!!state.odoMulti}" onclick="Odo.multi()">${icon('odMulti', 18)} Vários dentes</button><button class="btn ${t === 'limpar' ? 'od-on' : ''}" aria-pressed="${t === 'limpar'}" onclick="Odo.setTool('limpar')">${icon('odErase', 18)} Apagar</button><button class="btn" ${tem ? '' : 'disabled'} onclick="Odo.desfazer('${p.id}')">${icon('odUndo', 18)} Desfazer</button></div></div>
       <div class="od-tools">${this.MODOS[m][1].map(k => `<button class="${t === k ? 'on' : ''}" data-t="${k}" onclick="Odo.setTool('${k}')">${this.mini(k, m)}<span>${k === 'extraido' ? 'Extraído' : k === 'extrair' ? 'Extração' : this.nomeTool(k).replace(' a fazer', '')}</span></button>`).join('')}</div>`;
   },
   setDent(d) { const p = pac(state.curPid); p.odoDent = d; DB.put('patients', p); state.odoFoco = null; state.odoSel = []; refresh(); },
@@ -251,15 +272,21 @@ const Odo = {
   /* ---- histórico ---- */
   dif(a, b) { const x = this.partes(a), y = this.partes(b), out = y.filter(t => !x.includes(t)).map(t => ['+', t]).concat(x.filter(t => !y.includes(t)).map(t => ['–', t])); const oa = (a && a.obs) || '', ob = (b && b.obs) || ''; if (oa !== ob) out.push(['✎', ob ? 'Anotação: ' + ob : 'Anotação apagada']); return out; },
   linha(p, n) {
-    const ev = (p.odoHist || []).filter(h => h.n === +n).map(h => ({ d: h.d, t: 'Odontograma', c: this.dif(h.a, h.b).map(([s, t]) => `<div>${s} ${esc(t)}</div>`).join('') || '<div>Marcações alteradas</div>' }));
-    DB.all('records').filter(r => r.pacienteId === p.id && this.dentesDe(r.regiao).includes(String(n))).forEach(r => ev.push({ d: r.data, t: procNames(r.procedimentos || [r.procedimentoId]) || r.titulo || 'Evolução', c: esc(r.descricao), rec: r.id }));
+    const ev = (p.odoHist || []).filter(h => h.n === +n).map(h => ({ d: h.d, q: this.quando(h), t: 'Odontograma', c: this.dif(h.a, h.b).map(([s, t]) => `<div>${s} ${esc(t)}</div>`).join('') || '<div>Marcações alteradas</div>' }));
+    DB.all('records').filter(r => r.pacienteId === p.id && this.dentesDe(r.regiao).includes(String(n))).forEach(r => ev.push({ d: r.data, t: Pront.procs(r) + (r.anulado ? ' (registro anulado)' : ''), c: r.anulado ? `<s>${esc(r.descricao)}</s>` : esc(r.descricao), rec: r.id }));
     DB.all('plans').filter(l => l.pacienteId === p.id).forEach(l => (l.itens || []).filter(i => i.status !== 'concluido' && this.dentesDe(i.dente).includes(String(n))).forEach(i => ev.push({ d: l.data, t: 'No plano: ' + i.nome, c: esc(l.titulo || '') })));
     return ev.sort((a, b) => b.d.localeCompare(a.d));
+  },
+  quando: h => (h.em ? Pront.fmtHora(h.em) : fmtDate(h.d)) + (h.por ? ' por ' + h.por : ''),
+  // impressão: tudo o que mudou, com data, hora e quem marcou
+  historicoHTML(p, ok = () => true) {
+    const l = (p.odoHist || []).filter(h => ok(h.d)).sort((a, b) => a.d.localeCompare(b.d) || (a.em || '').localeCompare(b.em || '') || a.n - b.n); if (!l.length) return '';
+    return `<table class="tbl" style="margin-top:14px"><thead><tr><th colspan="3">Histórico do odontograma</th></tr><tr><th style="width:34%">Quando e quem</th><th style="width:60px">Dente</th><th>O que mudou</th></tr></thead><tbody>${l.map(h => `<tr><td>${esc(this.quando(h))}</td><td><b>${h.n}</b></td><td>${this.dif(h.a, h.b).map(([s, t]) => `${{ '+': 'Marcado:', '–': 'Retirado:' }[s] || ''} ${esc(t)}`).join('<br>') || 'Marcações alteradas'}</td></tr>`).join('')}</tbody></table>`;
   },
   info(n) {
     const pid = state.curPid, p = pac(pid), d = (p.odontograma || {})[n], ev = this.linha(p, n);
     UI.modal({ title: `Dente ${n}`, body: `<div class="od-inf"><svg class="od-svg od-print od-infs" viewBox="0 0 54 ${this.ALT}">${this.tooth(+n, d, 0, 0, false)}</svg><div class="grow"><div class="bold">${this.nome(n).replace(/^./, c => c.toUpperCase())}</div><div class="small muted" style="margin:4px 0 10px">${esc(this.partes(d).join(' · ') || 'Sem marcações')}</div>${F.textarea('Anotação deste dente', 'obs', d && d.obs, { rows: 3, ph: 'Ex.: sensibilidade ao frio, acompanhar em 6 meses' })}</div></div>
-      <div class="sec-t mt mb">Linha do tempo</div>${ev.length ? `<div class="timeline">${ev.map(x => `<div class="tl"><div class="small muted">${fmtDate(x.d)}</div><b>${esc(x.t)}</b><div class="small prewrap">${x.c}</div></div>`).join('')}</div>` : '<div class="muted small">Nada registrado neste dente ainda. As marcações feitas daqui em diante aparecem aqui com a data.</div>'}`,
+      <div class="sec-t mt mb">Linha do tempo</div>${ev.length ? `<div class="timeline">${ev.map(x => `<div class="tl"><div class="small muted">${esc(x.q || fmtDate(x.d))}</div><b>${esc(x.t)}</b><div class="small prewrap">${x.c}</div></div>`).join('')}</div>` : '<div class="muted small">Nada registrado neste dente ainda. As marcações feitas daqui em diante aparecem aqui com a data.</div>'}`,
       actions: [{ label: 'Fechar', cls: 'ghost' }, { label: 'Salvar anotação', cls: 'primary', onClick: m => { const f = F.read(m); this.muda(pid, [n], e => { e.obs = f.obs; }, 'anotação'); UI.toast('Anotação salva'); this.redraw(pac(pid)); } }] });
   },
   comparar(pid) {
@@ -276,7 +303,7 @@ const Odo = {
   },
   imprimir(pid) {
     const p = pac(pid);
-    printDoc('Odontograma', `<p><b>Paciente:</b> ${esc(p.nome)}${p.nascimento ? ` &nbsp; <b>Nascimento:</b> ${fmtDate(p.nascimento)}` : ''} &nbsp; <b>Data:</b> ${fmtDate(todayISO())}</p>${this.svg(p, false)}${this.legendaHTML()}${this.listaHTML(p) || '<p>Sem marcações.</p>'}${p.odoObs ? `<p><b>Observações:</b> <span class="prewrap">${esc(p.odoObs)}</span></p>` : ''}`, { pacienteNome: p.nome });
+    printDoc('Odontograma', `<p><b>Paciente:</b> ${esc(p.nome)}${p.nascimento ? ` &nbsp; <b>Nascimento:</b> ${fmtDate(p.nascimento)}` : ''} &nbsp; <b>Data:</b> ${fmtDate(todayISO())}</p>${this.svg(p, false)}${this.legendaHTML()}${this.listaHTML(p) || '<p>Sem marcações.</p>'}${p.odoObs ? `<p><b>Observações:</b> <span class="prewrap">${esc(p.odoObs)}</span></p>` : ''}${this.historicoHTML(p)}`, { pacienteNome: p.nome, assProf: false, rodape: `${p.nome} · Odontograma · ${fmtDate(todayISO())}` });
   },
 
   /* ---- achados -> plano ou orçamento ---- */
@@ -307,12 +334,12 @@ const Odo = {
   },
   gerarOrcamento(pid) { this.escolher(pid, { titulo: 'Orçamento a partir do odontograma', ok: 'Montar orçamento' }, s => App.editBudget(null, { pacienteId: pid, itens: s.map(a => ({ procId: a.procId, nome: a.nome, dente: a.dente, qtd: 1, valor: a.valor })) })); },
   // chamado pelo plano ao concluir um item: passa de "a realizar" para "realizado"
-  realizar(pid, { tipo, dentes, faces = '' }) {
+  realizar(pid, { tipo, dentes, faces = {} }) {
     if (!tipo || !dentes.length) return false;
     return this.muda(pid, dentes, (e, n) => {
       if (tipo === 'restaurar' || tipo === 'selante_fazer') {
         const novo = tipo === 'restaurar' ? 'restauracao' : 'selante', alvo = tipo === 'restaurar' ? ['carie', 'restaurar', 'trocar'] : ['selante_fazer'];
-        const fs = faces ? [...faces].filter(f => 'VLMDOI'.includes(f)) : Object.keys(e.faces).filter(f => alvo.includes(e.faces[f])); (fs.length ? fs : tipo === 'selante_fazer' ? [this.faceNames(n).center] : []).forEach(f => { e.faces[f] = novo; });
+        const fs = faces[n] ? [...faces[n]].filter(f => 'VLMDOI'.includes(f)) : Object.keys(e.faces).filter(f => alvo.includes(e.faces[f])); (fs.length ? fs : tipo === 'selante_fazer' ? [this.faceNames(n).center] : []).forEach(f => { e.faces[f] = novo; });
       } else if (tipo === 'extrair') { e.faces = {}; e.marks = { ausente: 'ok' }; } else { e.marks[tipo] = 'ok'; if (['coroa', 'faceta'].includes(tipo)) Object.keys(e.faces).forEach(f => { if (['carie', 'restaurar', 'trocar'].includes(e.faces[f])) e.faces[f] = 'restauracao'; }); }
     }, 'tratamento realizado');
   },
@@ -327,11 +354,11 @@ PT.odontograma = p => {
       <div class="seg od-seg">${[[0, 'Arcadas'], [1, 'Q1'], [2, 'Q2'], [3, 'Q3'], [4, 'Q4']].map(([k, l]) => `<button class="${q === k ? 'on' : ''}" onclick="Odo.setQuad(${k})" ${k ? `title="Quadrante ${k}"` : ''}>${l}</button>`).join('')}</div><div class="grow"></div>
       <button class="btn primary" onclick="Plano.doOdonto('${p.id}')">${icon('clipboard', 18)} Levar ao plano</button></div>
     <div id="odoTools">${Odo.toolsHTML(p)}</div>
-    <div id="odoBox" class="od-scroll" onpointerdown="Odo._ptr=event.pointerType" onclick="Odo.toque(event)">${Odo.svg(p, true, { quad: q })}</div>
+    <div id="odoBox" class="od-scroll" role="group" tabindex="-1" aria-label="Odontograma: use as setas para andar entre os dentes" onkeydown="Odo.tecla(event)" onpointerdown="Odo._ptr=event.pointerType" onclick="Odo.toque(event)">${Odo.svg(p, true, { quad: q })}</div>
     <div id="odoLupa">${Odo.lupaHTML(p)}</div>
     ${Odo.legendaHTML()}
     <div class="od-bar od-bhist"><b class="grow">Situação por dente</b><button class="btn" onclick="Odo.gerarOrcamento('${p.id}')">${icon('file', 18)} Orçamento</button><button class="btn" onclick="Odo.comparar('${p.id}')">${icon('odCompare', 18)} Comparar datas</button><button class="btn" onclick="Odo.imprimir('${p.id}')">${icon('print', 18)} Imprimir</button></div>
-    <div id="odoList" onclick="const r=event.target.closest('tr[data-n]');r&&Odo.info(+r.dataset.n)">${Odo.listaHTML(p)}</div>
-    <div class="form mt"><div class="fld"><span>Observações gerais do odontograma</span><textarea rows="2" onchange="const p=pac('${p.id}');p.odoObs=this.value;DB.put('patients',p);UI.toast('Salvo')">${esc(p.odoObs || '')}</textarea></div></div>
+    <div id="odoList" role="group" tabindex="-1" aria-label="Situação por dente" onclick="const r=event.target.closest('tr[data-n]');r&&Odo.info(+r.dataset.n)" onkeydown="if((event.key==='Enter'||event.key===' ')&&event.target.matches('tr[data-n]')){event.preventDefault();event.target.click()}">${Odo.listaHTML(p)}</div>
+    <div class="form mt"><div class="fld"><span>Observações gerais do odontograma</span><textarea rows="2" aria-label="Observações gerais do odontograma" onchange="const p=pac('${p.id}');p.odoObs=this.value;DB.put('patients',p);UI.toast('Salvo')">${esc(p.odoObs || '')}</textarea></div></div>
   </div>`;
 };

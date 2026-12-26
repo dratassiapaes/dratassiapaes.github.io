@@ -32,13 +32,13 @@ const Atualizador = {
     const first = !DB.get('settings', 'main');
     ensureSettings(); if (first) seedProcedures();
     applyTheme(); matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
-    await Cloud.preparar();
+    await Cloud.preparar(); if (Perfil.ativo()) Perfil.atual = 'recepcao'; // até alguém digitar a senha, vale o acesso menor
     // a tela de entrada ou de bloqueio cobre tudo antes de qualquer dado aparecer
     if (Cloud.mudou) Gate.mudanca();
-    else if (Cloud.enabled() && Recupera.dados) Gate.recuperar();
-    else if (Cloud.enabled() && !Cloud.sess) Gate.show();
+    else if (Cloud.enabled() && Recupera.dados) Gate.recuperar().then(() => { if (!Gate.el) Lock.show(); });
+    else if (Cloud.enabled() && !Cloud.sess && !Cloud.depois()) Gate.show();
     else if (Cloud.sess && localStorage.getItem('cs_trocar')) Gate.trocar();
-    else if (Cloud.enabled() && !Cloud.vinculado()) { Cloud.logout(); Gate.show('Entre de novo para terminar de conectar este aparelho.'); } // a entrada foi interrompida antes de vincular os dados à conta
+    else if (Cloud.enabled() && Cloud.sess && !Cloud.vinculado()) { Cloud.logout(); Gate.show('Entre de novo para terminar de conectar este aparelho.'); } // a entrada foi interrompida antes de vincular os dados à conta
     else if (S().pin) Lock.show();
     buildShell(); render();
     window.addEventListener('hashchange', render);
@@ -46,7 +46,7 @@ const Atualizador = {
     if (!S().onboarding && !Gate.el && !Lock.on) onboarding();
     navigator.storage?.persist?.();
     Atualizador.ligar(); CfgCopias.ligar();
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') { const v = $('.viewer'); if (v) v.remove(); else if (!Lock.on && !Gate.el) UI.close(); } });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('.lock')) { const v = $('.viewer'); const x = v && $('[data-a=x]', v); if (!v || $('#modals .overlay')) UI.tryClose(); else x ? x.click() : v.remove(); } });
   } catch (e) {
     console.error('boot', e);
     document.body.innerHTML = `<div style="padding:40px;font-family:sans-serif"><h2>Não foi possível abrir os dados deste aparelho</h2><p>Feche o app e abra de novo. No Safari, desative a Navegação Privada. O que já foi para a nuvem continua guardado: você pode entrar por outro aparelho.</p><p style="color:#777">${esc(e.message)}</p><p><button onclick="location.reload()" style="padding:12px 18px;font-size:16px">Tentar de novo</button></p></div>`;

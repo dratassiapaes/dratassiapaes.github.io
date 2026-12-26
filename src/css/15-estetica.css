@@ -33,7 +33,7 @@
 .ce-chip.on{background:var(--primary-l);border-color:var(--primary);color:var(--primary-d);font-weight:600}
 .ce-prods{max-height:148px;overflow-y:auto}.ce-prods+input{margin-top:4px}
 .ce-q{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end}.ce-q input{font-size:20px;font-weight:650}
-.ce-q .seg{flex-wrap:nowrap}.ce-q .seg button{min-height:38px;min-width:44px}
+.ce-q .seg{flex-wrap:nowrap}.ce-q .seg button{min-height:44px;min-width:44px}
 .ce-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .ce-tl{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:14px}.ce-tl .grow{flex:1;min-width:0}.ce-tl small{display:block;color:var(--muted)}.ce-tl b{white-space:nowrap;font-variant-numeric:tabular-nums}
 .ce-regs{border-top:1px solid var(--line);margin-top:8px;padding-top:6px;font-size:13.5px}
@@ -111,7 +111,7 @@
 .pk-d summary{cursor:pointer;color:var(--muted);font-size:14px;line-height:44px;margin:-10px 0}.pk-d button{display:flex;gap:10px;align-items:center;width:100%;min-height:44px;border:0;border-top:1px solid var(--line);background:none;text-align:left;padding:8px 0;cursor:pointer;font-size:13.5px}.pk-d button span:nth-child(2){flex:1;color:var(--muted)}
 .pk .btns{margin-top:auto}.pk .btns .btn{min-height:44px}
 .ft-guia path{stroke-width:2}
-@media (max-width:560px){.ft-tb .grow:empty{display:none}.ft-tb .btn:not(.ft-aut){flex:1 1 40%}#cmpBtn{order:3;flex-basis:100%!important}}
+@media (max-width:560px){.ft-tb .grow:empty{display:none}.ft-tb .grow{flex-basis:100%}.ft-tb .ft-aut{padding-inline:4px}.ft-tb .btn:not(.ft-aut){flex:1 1 40%}#cmpBtn{order:3;flex-basis:100%!important}}
 @media (prefers-reduced-motion:reduce){.ft-disp:active{transform:none}}
 /* iPad em pé: desenho grande em cima, campos embaixo em duas colunas */
 @media (min-width:761px) and (max-width:900px){
@@ -119,4 +119,12 @@
   .ce-dir{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto 1fr;align-content:start;align-items:start}
   .ce-dir>*{grid-column:2}.ce-dir>[data-pin]{grid-column:1;grid-row:1/span 4}
 }
-@media (max-width:560px){.ce-tb .tbl{font-size:13px}.ce-tb .tbl th,.ce-tb .tbl td{padding:9px 4px}.ce-tb .tbl th{font-size:10.5px;letter-spacing:0}}
+/* tela baixa (iPhone deitado): o desenho tem altura mínima e a janela rola */
+@media (min-width:761px) and (max-height:600px){
+  .ce-mod .modal-b{overflow-y:auto}.ce-ed{height:auto;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-rows:none;align-items:start}
+  .ce-palco{flex:none;height:320px}.ce-dir{display:flex;overflow:visible}
+}
+.ce-lt{display:none}@media (max-width:560px){.ce-lt{display:block;color:var(--muted);font-size:12px;margin-top:2px}.ce-tb .tbl :is(th,td):last-child{display:none}.ce-tb .tbl{font-size:13px}.ce-tb .tbl th,.ce-tb .tbl td{padding:9px 4px}.ce-tb .tbl th{font-size:10.5px;letter-spacing:0}}
+.ce-ver{overflow-wrap:break-word}.mr-hist-i .btn{min-height:44px;margin:4px 0}.ce-ver.mr-anulado{opacity:.7}.ce-ses.mr-anulado .ce-mini{opacity:.45}.ce-ses .ce-inf h3{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+/* resumo antes de trancar o mapa */
+.ce-resumo{display:flex;flex-direction:column;gap:10px}.ce-resumo>div{display:flex;flex-direction:column;gap:2px;padding-bottom:9px;border-bottom:1px solid var(--line)}.ce-resumo>div:last-child{border:0;padding:0}.ce-resumo span{font-size:14px;color:var(--muted)}.ce-resumo span b{color:var(--text)}

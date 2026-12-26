@@ -33,11 +33,13 @@ const Rel = {
     const inP = d => !!d && d >= de && d <= ate, t = todayISO(), tr = DB.all('transactions'), todos = DB.all('appointments').filter(a => !a.bloqueio), ags = todos.filter(a => inP(a.data)), r = { de, ate };
     const add = (o, k, v) => { o[k] = relR((o[k] || 0) + v); };
     /* dinheiro */
-    const rec = tr.filter(x => x.tipo === 'receita' && inP(x.pagoEm)), desp = tr.filter(x => x.tipo === 'despesa' && inP(x.pagoEm)), arec = tr.filter(x => x.tipo === 'receita' && !x.pagoEm && inP(x.vencimento));
-    r.recebido = relR(sum(rec, 'valor')); r.aReceber = relR(sum(arec, 'valor')); r.faturamento = relR(r.recebido + r.aReceber); r.vencido = relR(sum(arec.filter(x => x.vencimento < t), 'valor')); r.despesas = relR(sum(desp, 'valor')); r.taxas = relR(sum(rec.map(x => Fin.valorTaxa(x)))); r.resultado = relR(r.recebido - r.taxas - r.despesas); r.margem = r.recebido ? r.resultado / r.recebido * 100 : null;
-    r.formas = {}; rec.forEach(x => add(r.formas, x.forma || 'Outro', +x.valor || 0)); r.despCat = {}; desp.forEach(x => add(r.despCat, x.categoria || 'Outros', +x.valor || 0));
-    r.top = {}; rec.forEach(x => { if (x.pacienteId) add(r.top, x.pacienteId, +x.valor || 0); });
-    r.porDia = {}; rec.forEach(x => add(r.porDia, x.pagoEm, +x.valor || 0));
+    const pd = Fin.periodo(de, ate), { rec, dev, desp } = pd, arec = tr.filter(x => x.tipo === 'receita' && !x.pagoEm && inP(x.vencimento));
+    r.recebido = pd.recebido; r.bruto = pd.bruto; r.devolvido = pd.devolvido; r.aReceber = relR(sum(arec, 'valor')); r.faturamento = relR(r.recebido + r.aReceber); r.vencido = relR(sum(arec.filter(x => x.vencimento < t), 'valor')); r.despesas = pd.despesas; r.taxas = pd.taxas; r.resultado = pd.sobrou; r.margem = r.recebido > 0 ? r.resultado / r.recebido * 100 : null;
+    r.formas = Fin.porForma(pd); r.despCat = {}; desp.forEach(x => add(r.despCat, x.categoria || 'Outros', +x.valor || 0));
+    // por paciente, a devolução também sai na data em que o dinheiro voltou
+    const mov = [...rec.map(x => [x.pacienteId, +x.valor || 0, x.pagoEm]), ...dev.map(d => [d.pacienteId || DB.get('transactions', d.devolucaoDe)?.pacienteId, -d.valor || 0, d.pagoEm])];
+    r.top = {}; mov.forEach(([p, v]) => { if (p) add(r.top, p, v); }); Object.keys(r.top).forEach(k => r.top[k] > 0 || delete r.top[k]);
+    r.porDia = {}; mov.forEach(([, v, d]) => add(r.porDia, d, v));
     /* agenda */
     const at = ags.filter(a => a.status === 'Atendido'); r.atendimentos = at.length; r.faltas = ags.filter(a => a.status === 'Faltou').length; r.cancelados = ags.filter(a => a.status === 'Cancelado').length; r.agendados = ags.length;
     r.pctFaltas = r.atendimentos + r.faltas ? r.faltas / (r.atendimentos + r.faltas) * 100 : null; r.pctCancel = ags.length ? r.cancelados / ags.length * 100 : null; r.valorFaltas = relR(sum(ags.filter(a => a.status === 'Faltou'), 'valor'));
@@ -48,19 +50,19 @@ const Rel = {
     const prim = {}; todos.forEach(a => { if (a.status === 'Atendido' && (!prim[a.pacienteId] || a.data < prim[a.pacienteId])) prim[a.pacienteId] = a.data; });
     r.novos = [...ids].filter(i => prim[i] >= de).length; r.recorrentes = ids.size - r.novos;
     const cad = DB.all('patients').filter(p => inP(p.criadoEm)); r.cadastros = cad.length; r.origem = {}; cad.forEach(p => { const o = p.origem || 'Não informado'; r.origem[o] = (r.origem[o] || 0) + 1; });
-    r.origemRec = {}; rec.forEach(x => { const p = x.pacienteId && pac(x.pacienteId); if (p) add(r.origemRec, p.origem || 'Não informado', +x.valor || 0); });
+    r.origemRec = {}; mov.forEach(([i, v]) => { const p = i && pac(i); if (p) add(r.origemRec, p.origem || 'Não informado', v); });
     const ini = addDays(ate, -180), base = new Set(), volta = new Set(); todos.forEach(a => { if (a.status !== 'Atendido') return; if (a.data >= addDays(ate, -365) && a.data < ini) base.add(a.pacienteId); else if (a.data >= ini && a.data <= ate) volta.add(a.pacienteId); });
     r.retBase = base.size; r.retVolta = [...base].filter(i => volta.has(i)).length; r.retencao = base.size ? r.retVolta / base.size * 100 : null;
     /* orçamentos */
-    const bs = DB.all('budgets').filter(b => inP(b.data)), ok = bs.filter(b => ['Aprovado', 'Em tratamento', 'Concluído'].includes(b.status)); r.orc = bs.length; r.orcOk = ok.length; r.orcAberto = bs.filter(b => b.status === 'Em aberto').length; r.orcValor = relR(sum(bs.map(b => Orc.total(b)))); r.orcOkValor = relR(sum(ok.map(b => Orc.total(b)))); r.conversao = bs.length ? ok.length / bs.length * 100 : null;
+    const bs = DB.all('budgets').filter(b => inP(b.data) && !b.anulado && b.status !== 'Cancelado'), ok = bs.filter(b => ['Aprovado', 'Em tratamento', 'Concluído'].includes(b.status)); r.orc = bs.length; r.orcOk = ok.length; r.orcAberto = bs.filter(b => b.status === 'Em aberto').length; r.orcValor = relR(sum(bs.map(b => Orc.total(b)))); r.orcOkValor = relR(sum(ok.map(b => Orc.total(b)))); r.conversao = bs.length ? ok.length / bs.length * 100 : null;
     /* procedimentos: valor do atendimento dividido na proporção da tabela; sem valor lançado, usa a tabela */
     const m = {}; r.areas = {}; at.forEach(a => { const ps = (a.procedimentos || []).map(proc).filter(Boolean), tab = sum(ps, 'preco'), v = +a.valor || 0; ps.forEach(p => { const val = v > 0 ? (tab ? v * (+p.preco || 0) / tab : v / ps.length) : +p.preco || 0; const o = m[p.id] = m[p.id] || { id: p.id, nome: p.nome, cat: p.categoria, n: 0, valor: 0, custo: 0, min: 0 }; o.n++; o.valor += val; o.custo += +p.custo || 0; o.min += +p.duracao || 0; add(r.areas, p.categoria || 'Outros', val); }); });
     r.procs = Object.values(m).map(o => { const lucro = relR(o.valor - o.custo); return { ...o, valor: relR(o.valor), custo: relR(o.custo), lucro, margem: o.valor ? lucro / o.valor * 100 : null, hora: o.min ? relR(lucro / (o.min / 60)) : null }; });
     r.nps = CRM.nps(DB.all('surveys').filter(s => inP(s.data)));
     return r;
   },
-  /* 12 meses até o mês informado: entrou x saiu */
-  meses(ym) { const l = []; for (let i = 11; i >= 0; i--) l.push({ m: addMonths(ym + '-01', -i).slice(0, 7), r: 0, d: 0, t: 0 }); const ix = Object.fromEntries(l.map(x => [x.m, x])); DB.all('transactions').forEach(x => { const o = x.pagoEm && ix[x.pagoEm.slice(0, 7)]; if (o) { o[x.tipo === 'receita' ? 'r' : 'd'] += +x.valor || 0; o.t += Fin.valorTaxa(x); } }); return l; },
+  /* 12 meses até o mês informado: entrou x saiu (devolução sai do que entrou) */
+  meses(ym) { const l = []; for (let i = 11; i >= 0; i--) l.push({ m: addMonths(ym + '-01', -i).slice(0, 7), r: 0, d: 0, t: 0 }); const ix = Object.fromEntries(l.map(x => [x.m, x])); DB.all('transactions').forEach(x => { const o = x.pagoEm && ix[x.pagoEm.slice(0, 7)]; if (!o) return; const v = +x.valor || 0; if (Fin.ehDevol(x)) o.r -= v; else o[x.tipo === 'receita' ? 'r' : 'd'] += v; o.t += Fin.valorTaxa(x); }); l.forEach(o => ['r', 'd', 't'].forEach(k => { o[k] = relR(o[k]); })); return l; },
   /* metas do mês da data final */
   metas(ate) {
     const de = ate.slice(0, 8) + '01', fim = this.fimMes(ate), t = todayISO(), r = this.calc(de, fim), g = S().metas ?? {}, dias = (S().agenda.dias || []).map(Number);
@@ -70,19 +72,18 @@ const Rel = {
 };
 
 const relPct = v => v === null || v === undefined ? '—' : `${v.toLocaleString('pt-BR', { maximumFractionDigits: v && Math.abs(v) < 10 ? 1 : 0 })}%`;
-/* nos cartões, valores a partir de mil sem centavos; o valor exato aparece ao tocar e no CSV */
-const relBrl = v => v === null ? '—' : brl(v).replace(/,00$/, ''); // sem arredondar: tem de ser o mesmo número do Financeiro
+const relBrl = v => v === null ? '—' : brl(v); // sempre com centavos: lado a lado no mesmo formato e com o mesmo número do Financeiro
 const relCurto = v => Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : numBR(Math.round(v));
 const relH = m => `${numBR(Math.round(m / 6) / 10)} h`;
 /* [campo, nome, formato, sobe é bom? (1, -1, 0), tipo de comparação, como é calculado, números usados] */
 const REL_KPI = {
   Dinheiro: [
-    ['faturamento', 'Faturamento', relBrl, 1, '%', 'Tudo o que já entrou no período mais as parcelas que venciam no período e ainda não foram pagas.', r => [['Recebido', brl(r.recebido)], ['A receber', brl(r.aReceber)]]],
-    ['recebido', 'Recebido', relBrl, 1, '%', 'Soma das receitas com data de pagamento dentro do período, antes das taxas de cartão.', r => [['Recebido', brl(r.recebido)]]],
+    ['faturamento', 'Faturamento', relBrl, 1, '%', 'O que os pacientes já pagaram no período mais as parcelas que vencem nele e ainda não foram pagas. É diferente da Receita em Financeiro, Resultado, que conta cada venda inteira no mês em que foi feita. Por isso os dois valores podem não bater. O que foi devolvido a pacientes já está descontado.', r => [['Recebido', brl(r.recebido)], ['A receber', brl(r.aReceber)]]],
+    ['recebido', 'Recebido', relBrl, 1, '%', 'Soma do que os pacientes pagaram dentro do período, menos o que foi devolvido a eles no mesmo período. Antes das taxas de cartão.', r => [['Pago pelos pacientes', brl(r.bruto)], ['Devolvido a pacientes', r.devolvido ? '− ' + brl(r.devolvido) : brl(0)]]],
     ['aReceber', 'A receber', relBrl, 0, '%', 'Receitas ainda não pagas com vencimento dentro do período. Vencido é a parte cuja data já passou.', r => [['Total em aberto', brl(r.aReceber)], ['Já vencido', brl(r.vencido)]]],
-    ['despesas', 'Despesas', relBrl, -1, '%', 'Soma das despesas com data de pagamento dentro do período.', r => [['Despesas pagas', brl(r.despesas)]]],
+    ['despesas', 'Despesas', relBrl, -1, '%', 'Soma das despesas com data de pagamento dentro do período. Devolução a paciente não entra aqui: ela já sai do recebido.', r => [['Despesas pagas', brl(r.despesas)]]],
     ['resultado', 'Sobrou', relBrl, 1, '%', 'Recebido menos as taxas de cartão e as despesas pagas no período. A margem é o que sobrou dividido pelo recebido.', r => [['Recebido', brl(r.recebido)], ['Taxas de cartão', brl(r.taxas)], ['Despesas', brl(r.despesas)], ['Margem', relPct(r.margem)]]],
-    ['ticket', 'Ticket médio', relBrl, 1, '%', 'Recebido no período dividido pelo número de pacientes diferentes atendidos no período.', r => [['Recebido', brl(r.recebido)], ['Pacientes atendidos', r.pacientes]]],
+    ['ticket', 'Valor médio por paciente', relBrl, 1, '%', 'Recebido no período dividido pelo número de pacientes diferentes atendidos no período.', r => [['Recebido', brl(r.recebido)], ['Pacientes atendidos', r.pacientes]]],
   ],
   Agenda: [
     ['atendimentos', 'Atendimentos', v => String(v), 1, '%', 'Agendamentos do período com situação Atendido.', r => [['Atendidos', r.atendimentos], ['Pacientes diferentes', r.pacientes]]],
@@ -94,7 +95,7 @@ const REL_KPI = {
     ['novos', 'Pacientes novos', v => String(v), 1, '%', 'Pacientes atendidos no período cujo primeiro atendimento registrado aconteceu dentro dele.', r => [['Novos', r.novos], ['Recorrentes', r.recorrentes], ['Cadastros criados', r.cadastros]]],
     ['retencao', 'Retenção', relPct, 1, 'pp', 'De quem foi atendido entre 12 e 6 meses antes do fim do período, quantos voltaram nos últimos 6 meses.', r => [['Atendidos antes', r.retBase], ['Voltaram', r.retVolta]]],
     ['conversao', 'Orçamentos aprovados', relPct, 1, 'pp', 'Dos orçamentos feitos no período, quantos já foram aprovados. Os que ainda estão em aberto contam no total, então o número pode subir depois.', r => [['Feitos', `${r.orc} (${brl(r.orcValor)})`], ['Aprovados', `${r.orcOk} (${brl(r.orcOkValor)})`], ['Em aberto', r.orcAberto]]],
-    ['nps', 'NPS', v => v === null ? '—' : (v > 0 ? '+' : '') + v, 1, 'pt', 'Porcentagem de notas 9 e 10 menos a porcentagem de notas 0 a 6 na pesquisa de satisfação. Vai de −100 a +100.', r => [['Respostas', r.nps.n], ['Notas 9 e 10', r.nps.prom], ['Notas 0 a 6', r.nps.det]]],
+    ['nps', 'Nota de satisfação', v => v === null ? '—' : (v > 0 ? '+' : '') + v, 1, 'pt', 'Porcentagem de notas 9 e 10 menos a porcentagem de notas 0 a 6 na pesquisa de satisfação. Vai de −100 a +100. É o índice conhecido como NPS.', r => [['Respostas', r.nps.n], ['Notas 9 e 10', r.nps.prom], ['Notas 0 a 6', r.nps.det]]],
   ],
 };
 const RelUI = {
@@ -102,7 +103,7 @@ const RelUI = {
   delta(r, a, [k, , , bom, tipo]) {
     const v = this.val(r, k), p = this.val(a, k); if (v === null || p === null || (tipo === '%' && !p)) return { txt: 'sem comparação', cls: '' };
     const d = tipo === '%' ? (v - p) / Math.abs(p) * 100 : v - p, n = Math.round(d); if (!n) return { txt: 'igual ao anterior', cls: '' };
-    return { txt: `${n > 0 ? '↑' : '↓'} ${numBR(Math.abs(n))}${tipo === '%' ? '%' : tipo === 'pp' ? ' p.p.' : ' pontos'}`, cls: !bom ? '' : n * bom > 0 ? 'ok-t' : 'err-t' };
+    return { txt: `${n > 0 ? '↑' : '↓'} ${numBR(Math.abs(n))}${tipo === '%' ? '%' : Math.abs(n) === 1 ? ' ponto' : ' pontos'}`, cls: !bom ? '' : n * bom > 0 ? 'ok-t' : 'err-t' };
   },
   explica(k) {
     const q = Object.values(REL_KPI).flat().find(x => x[0] === k), { r, a } = this.dados, f = q[2] === relBrl ? v => v === null ? '—' : brl(v) : q[2], A = q[6](a);
@@ -119,7 +120,7 @@ const RelUI = {
   /* recebido acumulado dia a dia, período x anterior */
   acum(r) { const n = diffDays(r.de, r.ate) + 1, o = []; let s = 0; for (let i = 0; i < n; i++) { s += r.porDia[addDays(r.de, i)] || 0; o.push(relR(s)); } return o; },
   linhas(r, a, W = 420) {
-    const L = 58, T = 8, H = 170, P = 10, x1 = this.acum(r), x2 = this.acum(a), n = Math.max(x1.length, x2.length), hoje = r.ate > todayISO() ? Math.max(1, diffDays(r.de, todayISO()) + 1) : x1.length, y1 = x1.slice(0, hoje), mx = this.teto(Math.max(1, ...x1, ...x2)), X = i => L + P + (n > 1 ? i / (n - 1) : 0) * (W - L - 2 * P), Y = v => T + H - v / mx * H;
+    const L = 58, T = 8, H = 170, P = 10, x1 = this.acum(r), x2 = this.acum(a), n = Math.max(x1.length, x2.length), hoje = r.ate > todayISO() ? Math.max(1, diffDays(r.de, todayISO()) + 1) : x1.length, y1 = x1.slice(0, hoje), mx = this.teto(Math.max(1, ...x1, ...x2)), X = i => L + P + (n > 1 ? i / (n - 1) : 0) * (W - L - 2 * P), Y = v => T + H - Math.max(0, v) / mx * H;
     const li = (y, c) => `<polyline class="${c}" points="${y.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}"/>`, u = y1.length - 1;
     return `<svg viewBox="0 0 ${W} ${T + H + 26}" class="rel-lin" data-n="${n}" data-l="${L + P}" data-w="${W - L - 2 * P}" data-t="${W}" tabindex="0" role="img" aria-label="Recebido acumulado no período comparado ao anterior">${this.eixo(mx, W, L, T, H)}${li(x2, 'rel-l0')}${li(y1, 'rel-l1')}<circle class="rel-p1" cx="${X(u)}" cy="${Y(y1[u])}" r="5"/><line class="rel-cur" y1="${T}" y2="${T + H}" x1="-9" x2="-9"/>${[0, Math.floor((n - 1) / 2), n - 1].filter((v, i, l) => l.indexOf(v) === i).map((i, j) => `<text x="${X(i)}" y="${T + H + 18}" text-anchor="${j === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${n > 45 ? fmtDate(addDays(r.de, i)).slice(0, 5) : `dia ${i + 1}`}</text>`).join('')}</svg>`;
   },
@@ -138,14 +139,14 @@ const RelUI = {
     if (r.faltas >= 2 && r.pctFaltas >= 8) put('alert', `<b>${r.faltas} faltas</b> no período (${relPct(r.pctFaltas)})${r.valorFaltas ? `, com ${brl(r.valorFaltas)} previstos` : ''}. Confirmar na véspera ajuda a reduzir.`, '#/crm/hoje/faltou');
     if (r.vencido > 0) put('wallet', `<b>${brl(r.vencido)}</b> venceram no período e ainda não entraram.`, '#/crm/hoje/cobranca');
     const ab = DB.all('budgets').filter(b => b.status === 'Em aberto' && diffDays(b.data, todayISO()) >= 3); if (ab.length) put('file', `<b>${brl(sum(ab.map(b => Orc.total(b))))}</b> parados em ${ab.length} orçamento${ab.length > 1 ? 's' : ''} em aberto.`, '#/crm/hoje/orcamento');
-    const tu = Object.values(r.ocup.turnos).filter(x => x.disp >= 60).sort((x, y) => x.usado / x.disp - y.usado / y.disp)[0]; if (tu && r.ocup.dias >= 10 && tu.usado / tu.disp < .5) put('clock', `<b>${DIAS[tu.dia]} de ${tu.turno === 'manha' ? 'manhã' : 'tarde'}</b> é o horário mais vazio: ${relPct(tu.usado / tu.disp * 100)} das horas usadas.`, '#/agenda');
+    const tu = Object.values(r.ocup.turnos).filter(x => x.disp >= 60).sort((x, y) => x.usado / x.disp - y.usado / y.disp)[0]; if (tu && r.ocup.dias >= 10 && Object.values(r.ocup.turnos).some(x => x.usado) && tu.usado / tu.disp < .5) put('clock', `<b>${DIAS[tu.dia]} de ${tu.turno === 'manha' ? 'manhã' : 'tarde'}</b> é o horário mais vazio: ${relPct(tu.usado / tu.disp * 100)} das horas usadas.`, '#/agenda');
     const h = r.procs.filter(p => p.n >= 2 && p.hora !== null).sort((x, y) => y.hora - x.hora)[0]; if (h && h.hora > 0) put('sparkles', `<b>${esc(h.nome)}</b> é o que mais rende por hora de cadeira: ${relBrl(h.hora)}.`, '');
     return o.slice(0, 4);
   },
   metas(ate) {
     const m = Rel.metas(ate), mes = MESES[+m.ym.slice(5) - 1].toLowerCase(), atual = m.ym === todayISO().slice(0, 7);
     if (!m.l.length) return `<div class="card rel-meta vazio"><div><b>Sem meta para o mês</b><span>Com uma meta, você vê quanto falta por dia de atendimento.</span></div><button class="btn primary crm-b" onclick="App.relMetas()">Definir meta</button></div>`;
-    return `<div class="card rel-meta"><div class="rel-mt"><h3>Metas de ${mes}</h3><button class="btn crm-b" onclick="App.relMetas()">${icon('edit', 17)} Alterar</button></div><div class="rel-ms">${m.l.map(x => { const f = x.alvo - x.v; return `<div><p><b>${x.l}</b><strong>${Math.round(x.pct)}%</strong></p><div class="rel-mb" role="progressbar" aria-valuenow="${Math.round(x.pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="${x.l}"><i style="width:${Math.min(100, x.pct)}%"></i>${atual && m.foi < m.tot ? `<u style="left:${m.foi / m.tot * 100}%"></u>` : ''}</div><span>${x.f(x.v)} de ${x.f(x.alvo)}. ${f <= 0 ? 'Meta alcançada.' : atual && m.resta ? `Faltam ${x.k === 'recebido' ? `${brl(f)}, ${brl(f / m.resta)}` : `${f}, ${numBR(Math.ceil(f / m.resta * 10) / 10)}`} por dia de atendimento.` : `Faltaram ${x.f(f)}.`}</span></div>`; }).join('')}</div>${atual ? `<small class="muted">O traço marca o ritmo esperado: ${m.foi} de ${m.tot} dias de atendimento do mês.</small>` : ''}</div>`;
+    return `<div class="card rel-meta"><div class="rel-mt"><h3>Metas de ${mes}</h3><button class="btn crm-b" onclick="App.relMetas()">${icon('edit', 17)} Alterar</button></div><div class="rel-ms">${m.l.map(x => { const f = x.alvo - x.v; return `<div><p><b>${x.l}</b><strong>${Math.round(x.pct)}%</strong></p><div class="rel-mb" role="progressbar" aria-valuenow="${Math.round(x.pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="${x.l}"><i style="width:${Math.max(0, Math.min(100, x.pct))}%"></i>${atual && m.foi < m.tot ? `<u style="left:${m.foi / m.tot * 100}%"></u>` : ''}</div><span>${x.f(x.v)} de ${x.f(x.alvo)}. ${f <= 0 ? 'Meta alcançada.' : atual && m.resta ? `Faltam ${x.k === 'recebido' ? `${brl(f)}, ${brl(f / m.resta)}` : `${f}, ${numBR(Math.ceil(f / m.resta * 10) / 10)}`} por dia de atendimento.` : `Faltaram ${x.f(f)}.`}</span></div>`; }).join('')}</div>${atual ? `<small class="muted">O traço marca o ritmo esperado: ${m.foi} de ${m.tot} dias de atendimento do mês.</small>` : ''}</div>`;
   },
   tabela: (cab, l) => `<details class="rel-tab"><summary>Ver em tabela</summary><div class="tblwrap"><table class="tbl"><thead><tr>${cab.map((c, i) => `<th class="${i ? 'right' : ''}">${c}</th>`).join('')}</tr></thead><tbody>${l.map(x => `<tr>${x.map((c, i) => `<td class="${i ? 'right nowrap' : ''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`,
 };
@@ -158,10 +159,10 @@ Pages.relatorios = {
     const card = q => { const d = RelUI.delta(r, a, q); return `<button class="card rel-k" onclick="RelUI.explica('${q[0]}')" aria-label="${q[1]}: ver como é calculado"><span>${q[1]}<i>?</i></span><b>${q[2](RelUI.val(r, q[0]))}</b><small class="${d.cls}">${d.txt}</small></button>`; };
     return `<div class="rel-top"><div class="seg">${this.periodos().map(([l, x, y]) => `<button class="${de === x && ate === y ? 'on' : ''}" onclick="Pages.relatorios.ir('${x}','${y}')">${l}</button>`).join('')}</div>
       <div class="rel-datas"><input type="date" aria-label="De" value="${de}" onchange="Pages.relatorios.ir(this.value,state.relAte)"><span>até</span><input type="date" aria-label="Até" value="${ate}" onchange="Pages.relatorios.ir(state.relDe,this.value)"></div>
-      <div class="btns"><button class="btn crm-b" onclick="Pages.relatorios.csv()">${icon('download', 18)} CSV</button><button class="btn crm-b" onclick="Pages.relatorios.print()">${icon('print', 18)} Imprimir</button></div></div>
+      <div class="btns"><button class="btn crm-b" onclick="Pages.relatorios.csv()">${icon('download', 18)} Planilha</button><button class="btn crm-b" onclick="Pages.relatorios.print()">${icon('print', 18)} Imprimir</button></div></div>
     <p class="muted small rel-cmp">Comparado com ${fmtDate(ad)} a ${fmtDate(aa)}. Toque em um número para ver como é calculado.</p>
     ${RelUI.metas(ate)}
-    ${Object.entries(REL_KPI).map(([g, l]) => `<h2 class="rel-h">${g}</h2><div class="rel-ks n${l.length}">${l.map(card).join('')}</div>`).join('')}
+    ${Object.entries(REL_KPI).map(([g, l], i) => `<h2 class="rel-h">${g}</h2>${i ? '' : '<p class="muted small rel-crit">Faturamento é o que entrou mais o que vence no período. A Receita em Financeiro, Resultado, conta a venda no mês em que foi feita, então os valores podem ser diferentes.</p>' + (r.devolvido ? `<p class="small rel-crit" data-devol>Recebido e Faturamento: ${Fin.devolTxt(r.devolvido)} a pacientes no período.</p>` : '')}<div class="rel-ks n${l.length}">${l.map(card).join('')}</div>`).join('')}
     ${av.length ? `<h2 class="rel-h">O que merece atenção</h2><div class="card rel-av">${av.map(([ic, t, h]) => `<${h ? `a href="${h}"` : 'div'}>${icon(ic, 20)}<span>${t}</span>${h ? icon('right', 17) : ''}</${h ? 'a' : 'div'}>`).join('')}</div>` : ''}
     <div class="grid g2 mt">
       <div class="card"><h3>Recebido acumulado</h3>${leg('Este período', 'Anterior', 'lin')}<div class="rel-ler" data-ler aria-live="polite">${RelUI.lerLinha(Math.max(0, Math.min(n - 1, diffDays(de, todayISO()))))}</div><div data-g="lin">${RelUI.linhas(r, a)}</div>${RelUI.tabela(['Dia', 'Recebido no dia', 'Acumulado'], (() => { let s = 0; return Object.keys(r.porDia).sort().map(d => { s = relR(s + r.porDia[d]); return [fmtDate(d), brl(r.porDia[d]), brl(s)]; }); })())}</div>
@@ -178,7 +179,7 @@ Pages.relatorios = {
       <div class="card"><h3>Despesas por categoria</h3>${RelUI.barras(r.despCat)}</div>
     </div>
     <div class="mt">
-      <div class="card rel-tops"><h3>Pacientes que mais investiram</h3>${Object.keys(r.top).length ? Object.entries(r.top).sort((x, y) => y[1] - x[1]).slice(0, 10).map(([id, v], i) => `<div class="li" onclick="location.hash='#/paciente/${id}'"><b style="width:26px">${i + 1}º</b><div class="grow t">${esc(pacNome(id))}</div><b>${brl(v)}</b></div>`).join('') : '<div class="muted small">Sem recebimentos ligados a pacientes.</div>'}</div>
+      <div class="card rel-tops"><h3>Pacientes que mais investiram</h3>${Object.keys(r.top).length ? Object.entries(r.top).sort((x, y) => y[1] - x[1]).slice(0, 10).map(([id, v], i) => `<div class="li" ${pac(id) ? `onclick="location.hash='#/paciente/${id}'"` : 'style="cursor:default"'}><b style="width:26px">${i + 1}º</b><div class="grow t">${esc(pac(id)?.nome || (DB.all('transactions').find(x => x.pacienteId === id && x.pacienteNome)?.pacienteNome || 'Paciente') + ' (excluído)')}</div><b>${brl(v)}</b></div>`).join('') : '<div class="muted small">Sem recebimentos ligados a pacientes.</div>'}</div>
     </div>`;
   },
   ir(de, ate) { if (!de || !ate) return; if (de > ate) [de, ate] = [ate, de]; if (diffDays(de, ate) > 1100) { UI.toast('Escolha até 3 anos por vez', 'err'); return refresh(); } state.relDe = de; state.relAte = ate; refresh(); },
@@ -193,6 +194,7 @@ Pages.relatorios = {
   linhasCSV() {
     const { r, a, ms } = RelUI.dados, L = [['Relatório', `${fmtDate(r.de)} a ${fmtDate(r.ate)}`, `Anterior: ${fmtDate(a.de)} a ${fmtDate(a.ate)}`], [], ['Indicador', 'Período', 'Anterior', 'Como é calculado']]; const f = v => v === null ? '' : numBR(v).replace(/\./g, '');
     Object.values(REL_KPI).flat().forEach(q => L.push([q[1] + (q[4] === 'pp' ? ' (%)' : ''), f(RelUI.val(r, q[0])), f(RelUI.val(a, q[0])), q[5]]));
+    if (r.devolvido || a.devolvido) L.push(['Devolvido a pacientes', f(r.devolvido), f(a.devolvido), 'Já descontado do Recebido e do Faturamento.']);
     L.push([], ['Procedimento', 'Quantidade', 'Valor', 'Custo', 'Lucro', 'Lucro por hora']); RelUI.ordenados(r, 'valor').forEach(p => L.push([p.nome, p.n, f(p.valor), f(p.custo), f(p.lucro), f(p.hora)]));
     [['Origem dos cadastros', r.origem], ['Forma de pagamento', r.formas], ['Despesa por categoria', r.despCat]].forEach(([t, o]) => { L.push([], [t, 'Total']); Object.entries(o).sort((x, y) => y[1] - x[1]).forEach(([k, v]) => L.push([k, f(v)])); });
     L.push([], ['Mês', 'Recebido', 'Despesas']); ms.forEach(x => L.push([x.m.split('-').reverse().join('/'), f(x.r), f(x.d)])); return L;
@@ -200,7 +202,7 @@ Pages.relatorios = {
   csv() { downloadFile(`relatorio-${state.relDe}-a-${state.relAte}.csv`, toCSV(this.linhasCSV()), 'text/csv'); },
   print() {
     const { r, a, ms } = RelUI.dados, top = (o, f) => Object.entries(o).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${f(v)}</td></tr>`).join('') || '<tr><td>Sem dados</td><td></td></tr>';
-    printDoc('', `<div class="rel-imp"><h1>Relatório de ${fmtDate(r.de)} a ${fmtDate(r.ate)}</h1><p>Entre parênteses, a variação sobre ${fmtDate(a.de)} a ${fmtDate(a.ate)}.</p>
+    printDoc('', `<div class="rel-imp"><h1>Relatório de ${fmtDate(r.de)} a ${fmtDate(r.ate)}</h1><p>Entre parênteses, a variação sobre ${fmtDate(a.de)} a ${fmtDate(a.ate)}.${r.devolvido ? ` Recebido e Faturamento ${Fin.devolTxt(r.devolvido)} a pacientes.` : ''}</p>
       <div class="rel-ik">${Object.values(REL_KPI).flat().map(q => { const d = RelUI.delta(r, a, q); return `<div><span>${q[1]}</span><b>${q[2](RelUI.val(r, q[0]))}</b><small>${/^s/.test(d.txt) ? '' : `(${d.txt})`}</small></div>`; }).join('')}</div>
       <div class="rel-i2"><div><h4>Recebido acumulado (cinza: anterior)</h4>${RelUI.linhas(r, a)}</div><div><h4>Recebido e despesas (azul), 12 meses</h4>${RelUI.colunas(ms)}</div></div>
       <h4>Procedimentos</h4><table><tr><th>Procedimento</th><th>Qtd</th><th>Valor</th><th>Lucro</th><th>Por hora</th></tr>${RelUI.ordenados(r, 'lucro').slice(0, 6).map(p => `<tr><td>${esc(p.nome)}</td><td>${p.n}</td><td>${relBrl(p.valor)}</td><td>${relBrl(p.lucro)}</td><td>${relBrl(p.hora)}</td></tr>`).join('')}</table>

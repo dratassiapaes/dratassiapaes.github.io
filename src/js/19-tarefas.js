@@ -8,6 +8,9 @@ const TAR_ROTINA = {
 const TAR_REP = [['', 'Não repete'], ['dia', 'Todo dia'], ['util', 'Dias de atendimento'], ['semana', 'Toda semana'], ['quinzena', 'A cada 15 dias'], ['mes', 'Todo mês']];
 const TAR_PRI = [['alta', 'Alta'], ['normal', 'Normal'], ['baixa', 'Baixa']];
 const Tarefas = {
+  // conferência de anamnese é decisão clínica: a recepção vê, mas não conclui, edita nem exclui
+  soDentista: x => x?.origem === 'anamnese' && Perfil.recepcao(),
+  barra(x) { return this.soDentista(x) && Perfil.barra('A dentista confere esta anamnese e conclui a tarefa.'); },
   todas: () => DB.all('tasks').filter(x => x.tipo !== 'rotina'),
   abertas: () => Tarefas.todas().filter(x => !x.feitaEm),
   // para o selo do menu e a tela de início: atrasadas + de hoje
@@ -26,7 +29,7 @@ const Tarefas = {
     return d;
   },
   marcar(id) {
-    const x = DB.get('tasks', id); if (!x) return;
+    const x = DB.get('tasks', id); if (!x || this.barra(x)) return;
     if (x.feitaEm) { // reabrir: retira a repetição seguinte, se ainda não foi feita
       const px = x.proximaId && DB.get('tasks', x.proximaId); if (px && !px.feitaEm) DB.del('tasks', px.id);
       const o = { ...x }; delete o.feitaEm; delete o.proximaId; DB.put('tasks', o); refresh(); UI.toast('Tarefa reaberta'); return;
@@ -35,16 +38,18 @@ const Tarefas = {
     if (x.repetir) { const n = { ...x, prazo: this.proximo(x), diaBase: x.diaBase || parseISO(x.prazo || todayISO()).getDate(), criadoEm: new Date().toISOString() }; delete n.id; delete n.feitaEm; delete n.proximaId; DB.put('tasks', n); o.proximaId = n.id; msg += `. Próxima: ${fmtDate(n.prazo).slice(0, 5)}`; }
     DB.put('tasks', o); refresh(); Agenda.barra(msg, [{ l: 'Desfazer', fn: () => this.marcar(id) }], 6000);
   },
+  // o que está sendo digitado no campo da tela não se perde se o app bloquear, recarregar ou outra pessoa entrar
+  rasc(f) { f.titulo.value.trim() ? Rasc.guardar('tarefa', 'rapida', { titulo: f.titulo.value, quando: f.quando.value }) : Rasc.apagar('tarefa', 'rapida'); },
   rapida(f) {
-    const titulo = f.titulo.value.trim(); if (!titulo) return false;
+    const titulo = f.titulo.value.trim(); if (!titulo) return false; Rasc.apagar('tarefa', 'rapida');
     DB.put('tasks', { titulo, prazo: f.quando.value === 'sem' ? '' : addDays(todayISO(), +f.quando.value), prioridade: 'normal', responsavel: state.tarResp || '', repetir: '', criadoEm: new Date().toISOString() });
     if (state.tarF === 'feitas') state.tarF = 'todas'; refresh(); $('.tar-add [name=titulo]')?.focus(); return false;
   },
   prazoTxt(x) { const t = todayISO(); if (!x.prazo) return ''; const n = diffDays(t, x.prazo); return n === 0 ? 'Hoje' : n === 1 ? 'Amanhã' : n === -1 ? 'Ontem' : n < 0 ? `Atrasada ${-n} dias` : n < 7 ? DIAS[parseISO(x.prazo).getDay()] : fmtDate(x.prazo); },
   item(x) {
-    const t = todayISO(), atr = !x.feitaEm && x.prazo && x.prazo < t, p = x.pacienteId && pac(x.pacienteId);
-    return `<div class="tar-li ${x.feitaEm ? 'feita' : ''}"><button class="tar-ck ${x.prioridade === 'alta' ? 'alta' : ''}" role="checkbox" aria-checked="${!!x.feitaEm}" aria-label="Concluir ${esc(x.titulo)}" onclick="Tarefas.marcar('${x.id}')"><i>${x.feitaEm ? icon('check', 16, 2.8) : ''}</i></button>
-      <div class="tar-tx" role="button" tabindex="0" onclick="App.editTask('${x.id}')"><b>${esc(x.titulo)}</b><div>${x.feitaEm ? `<span>Feita em ${fmtDate(iso(new Date(x.feitaEm)))} às ${Agenda.hm(x.feitaEm)}</span>` : x.prazo ? `<span class="${atr ? 'err-t bold' : x.prazo === t ? 'warn-t bold' : ''}">${this.prazoTxt(x)}</span>` : ''}${x.prioridade === 'alta' && !x.feitaEm ? '<span class="err-t">Prioridade alta</span>' : ''}${x.responsavel ? `<span>${icon('user', 13)} ${esc(x.responsavel)}</span>` : ''}${x.repetir ? `<span>${icon('refresh', 13)} ${esc((TAR_REP.find(r => r[0] === x.repetir) || ['', ''])[1])}</span>` : ''}</div></div>
+    const t = todayISO(), atr = !x.feitaEm && x.prazo && x.prazo < t, p = x.pacienteId && pac(x.pacienteId), so = this.soDentista(x);
+    return `<div class="tar-li ${x.feitaEm ? 'feita' : ''}">${so ? `<span class="tar-ck so">${icon(x.feitaEm ? 'check' : 'lock', 17)}</span>` : `<button class="tar-ck ${x.prioridade === 'alta' ? 'alta' : ''}" role="checkbox" aria-checked="${!!x.feitaEm}" aria-label="Concluir ${esc(x.titulo)}" onclick="Tarefas.marcar('${x.id}')"><i>${x.feitaEm ? icon('check', 16, 2.8) : ''}</i></button>`}
+      <div class="tar-tx" ${so ? 'style="cursor:default"' : `role="button" tabindex="0" onclick="App.editTask('${x.id}')"`}><b>${esc(x.titulo)}</b><div>${x.feitaEm ? `<span>Feita em ${fmtDate(iso(new Date(x.feitaEm)))} às ${Agenda.hm(x.feitaEm)}</span>` : x.prazo ? `<span class="${atr ? 'err-t bold' : x.prazo === t ? 'warn-t bold' : ''}">${this.prazoTxt(x)}</span>` : ''}${so && !x.feitaEm ? '<span>A dentista confere</span>' : ''}${x.prioridade === 'alta' && !x.feitaEm ? '<span class="err-t">Prioridade alta</span>' : ''}${x.responsavel ? `<span>${icon('user', 13)} ${esc(x.responsavel)}</span>` : ''}${x.repetir ? `<span>${icon('refresh', 13)} ${esc((TAR_REP.find(r => r[0] === x.repetir) || ['', ''])[1])}</span>` : ''}</div></div>
       ${p ? `<a class="btn sm" href="#/paciente/${p.id}" title="Abrir ficha">${esc(p.nome.split(' ')[0])}</a>` : ''}</div>`;
   },
   lista() {
@@ -63,17 +68,17 @@ const Tarefas = {
     const d = state.tarDia && state.tarDia <= todayISO() ? state.tarDia : todayISO(), its = this.itens(q), m = this.dia(d).marcas || {}, n = this.feitos(q, d), pend = q === 'fechamento' && d === todayISO() ? DB.all('appointments').filter(a => a.data === d && !a.bloqueio && (a.status === 'Em atendimento' || (a.chegouEm && a.status === 'Confirmado'))).length : 0;
     return `<div class="card tar-rot"><h3>${icon(ic)}<span class="grow">${tit}</span><span class="pill ${its.length && n === its.length ? 'ok' : ''}">${n} de ${its.length}</span><button class="btn sm ghost icon" aria-label="Editar lista" onclick="App.editRotina('${q}')">${icon('edit', 18)}</button></h3>
       <div class="tar-bar"><i style="width:${its.length ? n / its.length * 100 : 0}%"></i></div>
-      ${pend ? `<div class="small warn-t tar-av">${icon('alert', 15)} ${pend} paciente(s) com atendimento ainda não finalizado. <a href="#/agenda" onclick="state.agView='recepcao';state.agDate=todayISO()">Ver recepção</a></div>` : ''}
+      ${pend ? `<div class="small warn-t tar-av">${icon('alert', 15)} ${pacPl(pend, 'paciente', 'pacientes')} com atendimento ainda não finalizado. <a href="#/agenda" onclick="state.agView='recepcao';state.agDate=todayISO()">Ver recepção</a></div>` : ''}
       ${its.map(i => `<button class="tar-it ${m[i.id] ? 'on' : ''}" role="checkbox" aria-checked="${!!m[i.id]}" onclick="Tarefas.marcarItem('${esc(i.id)}','${d}')"><i>${m[i.id] ? icon('check', 15, 2.8) : ''}</i><span>${esc(i.t)}</span>${m[i.id] ? `<small>${Agenda.hm(m[i.id])}</small>` : ''}</button>`).join('') || '<p class="muted small">Lista vazia. Toque no lápis para incluir itens.</p>'}</div>`;
   },
 };
 Pages.tarefas = {
   title: () => 'Tarefas',
   render() {
-    const f = state.tarF || 'todas', t = todayISO(), d = state.tarDia && state.tarDia <= t ? state.tarDia : t, resp = [...new Set(Tarefas.todas().map(x => x.responsavel).filter(Boolean))].sort();
+    const f = state.tarF || 'todas', t = todayISO(), d = state.tarDia && state.tarDia <= t ? state.tarDia : t, resp = [...new Set(Tarefas.todas().map(x => x.responsavel).filter(Boolean))].sort(), q = Rasc.ler('tarefa', 'rapida') || {};
     if (state.tarResp && !resp.includes(state.tarResp)) state.tarResp = '';
     return `<div class="tar-grid"><div>
-      <form class="tar-add" onsubmit="return Tarefas.rapida(this)"><input name="titulo" placeholder="Nova tarefa" aria-label="Nova tarefa" autocomplete="off" enterkeyhint="done"><select name="quando" aria-label="Prazo"><option value="0">Hoje</option><option value="1">Amanhã</option><option value="7">Em 7 dias</option><option value="sem">Sem prazo</option></select><button class="btn primary" aria-label="Incluir tarefa">${icon('plus', 19)}</button><button type="button" class="btn" onclick="App.editTask()">Mais opções</button></form>
+      <form class="tar-add" onsubmit="return Tarefas.rapida(this)" oninput="Tarefas.rasc(this)"><input name="titulo" value="${esc(q.titulo || '')}" placeholder="Nova tarefa" aria-label="Nova tarefa" autocomplete="off" enterkeyhint="done"><select name="quando" aria-label="Prazo">${[['0', 'Hoje'], ['1', 'Amanhã'], ['7', 'Em 7 dias'], ['sem', 'Sem prazo']].map(([v, l]) => `<option value="${v}" ${v === q.quando ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn primary" aria-label="Incluir tarefa">${icon('plus', 19)}</button><button type="button" class="btn" onclick="App.editTask()">Mais opções</button></form>
       <div class="toolbar" style="margin-bottom:12px"><div class="seg agx-seg">${[['todas', 'Pendentes'], ['hoje', 'Hoje'], ['feitas', 'Concluídas']].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" onclick="state.tarF='${k}';refresh()">${l}</button>`).join('')}</div>${resp.length ? `<select style="width:auto" aria-label="Responsável" onchange="state.tarResp=this.value;refresh()"><option value="">Toda a equipe</option>${resp.map(r => `<option ${r === state.tarResp ? 'selected' : ''} value="${esc(r)}">${esc(r)}</option>`).join('')}</select>` : ''}</div>
       <div class="card tar-card">${Tarefas.lista()}</div></div>
       <div><div class="tar-dias">${[6, 5, 4, 3, 2, 1, 0].map(n => { const x = addDays(t, -n), tot = Tarefas.itens('abertura').length + Tarefas.itens('fechamento').length, fe = Tarefas.feitos('abertura', x) + Tarefas.feitos('fechamento', x); return `<button class="${x === d ? 'on' : ''}" onclick="state.tarDia='${x}';refresh()" aria-label="Rotina de ${fmtDate(x)}: ${fe} de ${tot}"><small>${n ? DIAS_C[parseISO(x).getDay()] : 'Hoje'}</small><b>${parseISO(x).getDate()}</b><i style="background:${tot && fe === tot ? 'var(--ok)' : fe ? 'var(--warn)' : 'var(--line)'}"></i></button>`; }).join('')}</div>
@@ -82,12 +87,14 @@ Pages.tarefas = {
   },
 };
 App.editTask = (id, pre = {}) => {
+  if (id && Tarefas.barra(DB.get('tasks', id))) return;
   const x = id ? clone(DB.get('tasks', id)) : { titulo: '', prazo: todayISO(), prioridade: 'normal', repetir: '', responsavel: '', criadoEm: new Date().toISOString(), ...pre };
   const resp = [...new Set([S().clinica.profissional, ...Tarefas.todas().map(y => y.responsavel)].filter(Boolean))];
+  const sigilo = x.origem === 'pesquisa' && !!x.obs && !Perfil.pode('prontuario'); // tarefa antiga traz aqui o comentário inteiro da pesquisa
   const m = UI.modal({ title: id ? 'Tarefa' : 'Nova tarefa', body: `<div class="form">${F.input('O que precisa ser feito', 'titulo', x.titulo, { ph: 'Ex.: ligar para o laboratório' })}
       ${F.input('Prazo', 'prazo', x.prazo, { type: 'date', col: 'c6' })}${F.select('Prioridade', 'prioridade', TAR_PRI, x.prioridade || 'normal', { col: 'c6' })}
       ${F.input('Responsável', 'responsavel', x.responsavel, { col: 'c6', ph: 'Quem faz', attrs: 'list="tarResp" autocomplete="off"' })}<datalist id="tarResp">${resp.map(r => `<option value="${esc(r)}">`).join('')}</datalist>${F.select('Repetição', 'repetir', TAR_REP, x.repetir || '', { col: 'c6' })}
-      ${patientSelect('pacienteId', x.pacienteId || '').replace('<span>Paciente</span>', '<span>Paciente (opcional)</span>')}${F.textarea('Detalhes', 'obs', x.obs, { rows: 2 })}</div>`,
+      ${patientSelect('pacienteId', x.pacienteId || '').replace('<span>Paciente</span>', '<span>Paciente (opcional)</span>')}${sigilo ? '<div class="small muted" data-sigilo>O comentário do paciente aparece só no acesso da dentista.</div>' : F.textarea('Detalhes', 'obs', x.obs, { rows: 2 })}</div>`,
     left: id ? [{ icon: 'trash', label: 'Excluir', cls: 'ghost', onClick: () => { DB.del('tasks', id); refresh(); Agenda.barra('Tarefa excluída', [{ l: 'Desfazer', fn: () => { DB.put('tasks', x); refresh(); } }]); } }] : [],
     actions: [{ label: 'Salvar', cls: 'primary', onClick: () => { const f = F.read(m); if (!f.titulo) { UI.toast('Escreva a tarefa', 'err'); return false; } if (f.repetir && !f.prazo) f.prazo = todayISO(); const o = { ...x, ...f }; if (x.prazo !== f.prazo) delete o.diaBase; DB.put('tasks', o); refresh(); UI.toast(id ? 'Tarefa atualizada' : 'Tarefa criada'); } }] });
 };

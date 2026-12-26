@@ -1,0 +1,10 @@
+// a recepção não consegue marcar "Atendido" sem passar pela cobrança. uso: node test/recepcao-atendido.js <pastaDaBuild>
+const { abrir } = require('./harness'); let ruins = 0; const ok = (c, m, x) => { if (!c) ruins++; console.log(c ? '  ✓' : '  ✗', m, c || x === undefined ? '' : JSON.stringify(x)); };
+(async () => {
+  const t = await abrir({ dir: process.argv[2] || '.' }), p = t.page, st = () => p.evaluate(() => DB.get('appointments', 'ra1').status), T = '#modals .overlay:last-child ';
+  const faz = async quem => { await p.evaluate(q => { $$('#modals .overlay').forEach(o => o.remove()); S().pin = 'x'; S().equipe = { recepcao: { ativo: true, nome: 'Bia', pin: 'y', ve: {} } }; Perfil.atual = q; const pr = DB.all('procedures').find(x => +x.preco > 0); DB.put('appointments', { id: 'ra1', pacienteId: DB.all('patients')[0].id, data: todayISO(), hora: '07:00', duracao: 30, status: 'Chegou', valor: pr.preco, procedimentos: [pr.id] }); App.editAppt('ra1'); }, quem);
+    await p.evaluate(() => { const s = $('#modals .overlay:last-child [name=status]'); if (s.tagName === 'SELECT') { s.value = 'Atendido'; } else { const r = $$('#modals .overlay:last-child [name=status]').find(x => x.value === 'Atendido'); if (r) r.checked = true; else s.value = 'Atendido'; } }); await p.locator(T + '.modal-f button', { hasText: /^Salvar/ }).first().click(); await p.waitForTimeout(500); };
+  await faz('recepcao'); ok(/Finalizar/.test(await p.textContent(T + '.modal-h')), 'recepção: escolher "Atendido" abre a janela Finalizar'); ok(await st() === 'Chegou', 'e o atendimento ainda não fica como atendido', await st());
+  await p.evaluate(() => $$('#modals .overlay').forEach(o => o.remove())); ok(await st() === 'Chegou', 'fechar sem cobrar mantém a situação anterior');
+  await faz('dentista'); ok(await st() === 'Atendido', 'a dentista continua podendo marcar direto', await st()); ok(!t.erros.length, 'sem erros', t.erros); await t.fechar(); console.log(ruins ? ruins + ' problema(s)' : 'TUDO OK'); process.exit(ruins ? 1 : 0);
+})().catch(e => { console.log('  ✗ parou:', e.message.slice(0, 400)); process.exit(1); });

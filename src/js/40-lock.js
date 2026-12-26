@@ -13,16 +13,22 @@ async function hashPin(p) {
   const sal = lockHex(crypto.getRandomValues(new Uint8Array(16)));
   return `p2${/^\d{6}$/.test(p) ? '6' : /^\d+$/.test(p) ? 'n' : 't'}$${LOCK_VOLTAS}$${sal}$${await lockDeriva(p, sal, LOCK_VOLTAS)}`;
 }
-async function checkPin(p) {
-  const st = S().pin || ''; p = String(p);
+async function pinConfere(p, st) {
+  st = st || ''; p = String(p); if (!st) return false;
   if (st.startsWith('h')) return fnvPin(p) === st;
   if (!window.crypto?.subtle) return false;
   if (st.startsWith('p2')) { const [, v, sal, h] = st.split('$'); return (await lockDeriva(p, sal, +v)) === h; }
   return 's' + lockHex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('clinica-studio:' + p))) === st;
 }
+// de quem é a senha digitada: 'dentista', 'recepcao' ou ''
+async function pinDeQuem(p) { return await pinConfere(p, S().pin) ? 'dentista' : Perfil.ativo() && await pinConfere(p, Perfil.rec().pin) ? 'recepcao' : ''; }
+// aceita qualquer senha válida do app e passa a valer o perfil de quem digitou (usado também para sair do modo do paciente)
+async function checkPin(p) { const q = await pinDeQuem(p); if (q && (Perfil.ativo() || Perfil.recepcao())) Perfil.entrar(q); return !!q; }
 const Lock = {
   on: false, el: null, last: Date.now(),
-  tipo() { const p = S().pin || ''; return p.startsWith('p26') ? '6' : p.startsWith('p2n') ? 'n' : 't'; },
+  tipoDe: p => String(p || '').startsWith('p26') ? '6' : String(p || '').startsWith('p2n') ? 'n' : 't',
+  // com duas senhas em uso, o teclado serve para as duas
+  tipo() { const t = [S().pin, ...(Perfil.ativo() ? [Perfil.rec().pin] : [])].map(this.tipoDe); return t.includes('t') ? 't' : t.includes('n') ? 'n' : '6'; },
   // erros seguidos: a espera cresce e continua valendo se o app for fechado e aberto
   tent() { try { return JSON.parse(localStorage.getItem('cs_tent')) || { n: 0, ate: 0 }; } catch { return { n: 0, ate: 0 }; } },
   falta() { return Math.min(900, Math.max(0, Math.ceil((this.tent().ate - Date.now()) / 1000))); },
@@ -49,25 +55,35 @@ const Lock = {
     const tecla = k => { if (ocup || (espera && this.falta())) return; if (k === 'x') v = v.slice(0, -1); else if (v.length < (tipo === '6' ? 6 : 12)) v += k; pinta(); if (tipo === '6' && v.length === 6) setTimeout(vai, 90); };
     f.onsubmit = e => { e.preventDefault(); vai(); };
     el.onclick = e => { const b = e.target.closest('button'); if (b?.dataset.n) tecla(b.dataset.n); if (b?.dataset.r) rodape[+b.dataset.r][1](); };
-    const kd = e => { if (!el.isConnected) return document.removeEventListener('keydown', kd, true); if (!num || $('.gate')) return; if (/^\d$/.test(e.key)) { tecla(e.key); e.preventDefault(); } else if (e.key === 'Backspace') { tecla('x'); e.preventDefault(); } else if (e.key === 'Enter' && tipo === 'n') { vai(); e.preventDefault(); } };
+    const kd = e => { if (!el.isConnected) return document.removeEventListener('keydown', kd, true); if (el !== $$('.lock2').pop()) return; if (e.key === 'Tab' && !$('.gate')) return UI.prendeFoco(e, el); if (!num || $('.gate')) return; if (/^\d$/.test(e.key)) { tecla(e.key); e.preventDefault(); } else if (e.key === 'Backspace') { tecla('x'); e.preventDefault(); } else if (e.key === 'Enter' && tipo === 'n') { vai(); e.preventDefault(); } };
     document.addEventListener('keydown', kd, true);
     pinta(); conta(); document.body.appendChild(el); if (!num) setTimeout(() => f.pw?.focus(), 100);
     return el;
   },
-  trava(sim) { ['#app', '#modals'].forEach(q => { const e = $(q); if (e) e.inert = sim; }); },
+  // deixa inerte tudo o que está atrás; ao soltar, só devolve o que ela mesma prendeu (a tela do paciente continua protegida)
+  trava(sim) {
+    if (!sim) { if (!$('.lock2,.gate')) { this._presos.forEach(e => e.inert = false); this._presos = []; } return; }
+    const l = [...document.body.children].filter(e => !e.inert && !e.matches('.lock,#lock-capa,#toasts,script')); l.forEach(e => e.inert = true); this._presos.push(...l);
+  },
+  _presos: [], _abertas: new Set(),
+  // fecha "código atual" e "crie um código" que ficaram abertos quando outra pessoa entrou
+  cancelar() { [...this._abertas].forEach(f => f(false)); },
+  // o aparelho está na mão do paciente (anamnese ou pesquisa): essas telas já pedem senha para sair
+  comPaciente: () => !!($('.crm-kiosk') || (typeof Anam !== 'undefined' && Anam.el && Anam.st?.paciente)),
   show() {
-    if (!S()?.pin || this.on || Gate.el || this._criando) return; this.on = true; this.trava(true); document.activeElement?.blur?.();
+    if (!S()?.pin || this.on || Gate.el || this._obrig) return; this.on = true; document.documentElement.classList.add('lock-on'); this.trava(true); document.activeElement?.blur?.(); $('#print-area').innerHTML = '';
     const t = this.tipo();
-    this.el = this.tela({ titulo: 'App bloqueado', sub: t === 't' ? 'Digite a senha deste app' : 'Digite o seu código', tipo: t, espera: true, rodape: Cloud.enabled() ? [['Esqueci', () => this.esqueci()]] : [],
+    this.el = this.tela({ titulo: 'App bloqueado', sub: Perfil.ativo() ? `Cada pessoa entra com ${t === 't' ? 'a sua senha' : 'o seu código'}` : t === 't' ? 'Digite a senha deste app' : 'Digite o seu código', tipo: t, espera: true, rodape: Cloud.enabled() ? [['Esqueci', () => this.esqueci()]] : [],
       aoDigitar: async v => {
-        if (!(await checkPin(v))) { const n = this.errou(), r = t === 't' ? 'Senha incorreta' : 'Código incorreto'; return n >= 3 && n < 5 ? `${r}. Mais ${5 - n} ${5 - n > 1 ? 'erros' : 'erro'} e será preciso esperar.` : r; }
-        localStorage.removeItem('cs_tent');
-        if (Senha.pinVazado()) { this.liberar(); this.vazou(v); return ''; }
-        if (!S().pin.startsWith('p2') && window.crypto?.subtle) { S().pin = await hashPin(v); saveS(); } // guarda no formato mais seguro
+        const quem = await pinDeQuem(v); if (!quem) { const n = this.errou(), r = t === 't' ? 'Senha incorreta' : 'Código incorreto'; return n >= 3 && n < 5 ? `${r}. Mais ${5 - n} ${5 - n > 1 ? 'erros' : 'erro'} e será preciso esperar.` : r; }
+        if (quem === 'recepcao' && await Senha.vazada(v)) return 'Esta senha ficou exposta. Peça à dentista para criar outra.';
+        localStorage.removeItem('cs_tent'); if (Perfil.ativo() || Perfil.recepcao()) Perfil.entrar(quem);
+        if (quem === 'dentista' && (Senha.pinVazado() || await Senha.vazada(v))) { this.liberar(); this.vazou(v); return ''; }
+        if (quem === 'dentista' && !S().pin.startsWith('p2') && window.crypto?.subtle) { S().pin = await hashPin(v); saveS(); } // guarda no formato mais seguro
         this.liberar(); return '';
       } });
   },
-  liberar() { this.el?.remove(); this.el = null; this.on = false; this.last = Date.now(); this.trava(false); setTimeout(() => Cloud.ocioso(), 50); },
+  liberar() { this.el?.remove(); this.el = null; this.on = false; document.documentElement.classList.remove('lock-on'); this.last = Date.now(); this.trava(false); setTimeout(() => Cloud.ocioso(), 50); },
   // a senha do aparelho é a que ficou exposta: se também for a da nuvem, troca as duas
   async vazou(v) {
     if (Cloud.on() && navigator.onLine) try { await Cloud.login(Cloud.sess.email, v); localStorage.setItem('cs_trocar', '1'); Gate.trocar(); return; } catch {}
@@ -75,23 +91,39 @@ const Lock = {
   },
   esqueci() {
     if (!navigator.onLine) { $('[data-msg]', this.el).textContent = 'Para criar outra senha é preciso internet.'; return; }
-    const mo = $('#modals'); mo.inert = false; mo.classList.add('lock2-sobre');
-    UI.confirm('Você vai entrar com o e-mail e a senha da nuvem e, em seguida, criar uma senha nova para o app. Nada é apagado.', { title: 'Esqueci a senha do app', ok: 'Continuar' }).then(ok => { mo.classList.remove('lock2-sobre'); if (!ok) { mo.inert = true; return; } localStorage.setItem('cs_esqueci', '1'); Cloud.logout(); this.liberar(); Gate.show('Entre com sua conta para criar uma senha nova para o app.'); });
+    this.perguntar({ titulo: 'Esqueci a senha do app', html: `${Perfil.ativo() ? 'Se a senha esquecida é a da recepção, peça à dentista para criar outra em Configurações, Recepção.<br><br>Para trocar a da dentista, ela entra' : 'Você vai entrar'} com o e-mail e a senha da nuvem e, em seguida, ${Perfil.ativo() ? 'cria' : 'criar'} uma senha nova para o app. Nada é apagado.` })
+      .then(ok => { if (ok) Gate.show('Entre com sua conta para criar uma senha nova para o app.', false, { esq: true }); });
   },
-  fraco: v => /^(\d)\1+$/.test(v) || '01234567890'.includes(v) || '09876543210'.includes(v),
-  // cria senha nova (duas vezes). Devolve Promise<bool>
-  criar({ titulo = 'Crie um código de 6 números', aviso = '', obrigatoria = false } = {}) {
-    if (this._criando) return this._criando; this.trava(true);
+  // pergunta feita com o app bloqueado: é uma tela própria. Nunca usar UI.modal aqui, porque as janelas que ficaram abertas mostram dados
+  perguntar({ titulo, html, ok = 'Continuar', nao = 'Voltar' }) {
+    return new Promise(res => {
+      const el = document.createElement('div'); el.className = 'lock lock2'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', titulo);
+      el.innerHTML = `<div class="lock2-c"><h2>${esc(titulo)}</h2><p>${html}</p><form novalidate><button class="btn primary" type="submit">${esc(ok)}</button><button class="btn ghost" type="button" data-nao>${esc(nao)}</button></form></div>`;
+      const kd = e => { if (el !== $$('.lock2').pop()) return; if (e.key === 'Tab') UI.prendeFoco(e, el); if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fim(false); } }, fim = r => { document.removeEventListener('keydown', kd, true); el.remove(); this._abertas.delete(fim); res(r); }; this._abertas.add(fim);
+      $('form', el).onsubmit = e => { e.preventDefault(); fim(true); }; $('[data-nao]', el).onclick = () => fim(false); document.addEventListener('keydown', kd, true); document.body.appendChild(el); $('.btn.primary', el).focus();
+    });
+  },
+  fraco: v => /^(\d{1,3})\1+$/.test(v) || '01234567890'.includes(v) || '09876543210'.includes(v),
+  // cria senha nova (duas vezes), para a dentista ou para a recepção. Devolve Promise<bool>
+  criar({ titulo = 'Crie um código de 6 números', aviso = '', obrigatoria = false, para = 'dentista', quieto = false } = {}) {
+    if (this._criando) return this._criando; this.trava(true); this._obrig = obrigatoria; const rec = para === 'recepcao', da = rec ? 'da recepção' : 'do app';
     this._criando = new Promise(res => {
-      let el, primeiro = ''; const fim = ok => { el.remove(); this._criando = null; if (!this.on) this.trava(false); res(ok); };
+      let el, primeiro = ''; const fim = ok => { el.remove(); this._abertas.delete(fim); this._criando = null; this._obrig = false; if (!this.on) this.trava(false); res(ok); };
+      this._abertas.add(fim);
       const passo = tipo => {
         el?.remove();
-        el = this.tela({ titulo: primeiro ? 'Repita para confirmar' : tipo === '6' ? titulo : 'Crie uma senha para o app', sub: primeiro ? '' : 'Será pedido ao abrir o app e depois de um tempo parado.', aviso: primeiro ? '' : aviso, tipo, rot: primeiro ? 'Salvar' : 'Continuar',
+        el = this.tela({ titulo: primeiro ? 'Repita para confirmar' : tipo === '6' ? titulo : `Crie uma senha para ${rec ? 'a recepção' : 'o app'}`, sub: primeiro ? '' : rec ? 'Precisa ser diferente da sua.' : `Será pedido ao abrir o app e depois de um tempo parado.${Cloud.enabled() ? '' : ' Anote em lugar seguro: sem a nuvem, não há como recuperar.'}`, aviso: primeiro ? '' : aviso, tipo, rot: primeiro ? 'Salvar' : 'Continuar',
           rodape: primeiro ? [['Começar de novo', () => { primeiro = ''; passo(tipo); }]] : [[tipo === '6' ? 'Prefiro senha com letras' : 'Prefiro 6 números', () => passo(tipo === '6' ? 't' : '6')], ...(obrigatoria ? [] : [['Cancelar', () => fim(false)]])],
           aoDigitar: async v => {
-            if (!primeiro) { if (tipo === '6' ? this.fraco(v) : v.length < 6) return tipo === '6' ? 'Muito fácil de adivinhar. Escolha outro.' : 'Use pelo menos 6 caracteres.'; if (await Senha.vazada(v)) return 'Essa senha já foi exposta. Escolha outra.'; primeiro = v; setTimeout(() => passo(tipo)); return ''; }
+            if (!primeiro) {
+              if (tipo === '6' ? this.fraco(v) : v.length < 6) return tipo === '6' ? 'Muito fácil de adivinhar. Escolha outro.' : 'Use pelo menos 6 caracteres.'; if (await Senha.vazada(v)) return 'Essa senha já foi exposta. Escolha outra.';
+              if (await pinConfere(v, rec ? S().pin : Perfil.rec().pin)) return rec ? 'Essa é a sua senha. A da recepção precisa ser outra.' : 'Essa é a senha da recepção. A sua precisa ser outra.';
+              primeiro = v; setTimeout(() => passo(tipo)); return '';
+            }
             if (v !== primeiro) { primeiro = ''; setTimeout(() => { passo(tipo); $('[data-msg]', el).textContent = 'Não ficou igual. Comece de novo.'; }); return ''; }
-            S().pin = await hashPin(v); if (S().autoLock === undefined) S().autoLock = 5; saveS(); localStorage.removeItem('cs_tent'); localStorage.removeItem('cs_esqueci'); Ativ.add('Senha do app alterada'); fim(true); UI.toast('Senha do app salva'); return '';
+            const h = await hashPin(v), nova = !S().pin; if (rec) ((S().equipe ||= {}).recepcao ||= {}).pin = h; else { S().pin = h; localStorage.removeItem('cs_esqueci'); }
+            if (S().autoLock === undefined || (nova && !S().autoLock)) S().autoLock = 5; saveS(); localStorage.removeItem('cs_tent'); Ativ.add(`Senha ${da} alterada`); fim(true); if (!quieto) UI.toast(`Senha ${da} salva`);
+            if (!rec && (Perfil.ativo() || Perfil.recepcao())) Perfil.entrar('dentista'); return '';
           } });
       };
       passo('6');
@@ -99,19 +131,33 @@ const Lock = {
     return this._criando;
   },
   novaObrigatoria(esqueceu = false) { return this.criar({ obrigatoria: true, titulo: 'Crie um código novo para o app', aviso: esqueceu ? '' : 'A senha usada neste app ficou exposta. Escolha outra para proteger os dados dos seus pacientes.' }); },
-  // pede a senha atual antes de uma ação sensível. Devolve Promise<bool>
+  // pede a senha da dentista antes de uma ação sensível. Devolve Promise<bool>
   pedir(sub) {
-    if (!S().pin) return Promise.resolve(true);
-    return new Promise(res => { const t = this.tipo(), fim = ok => { el.remove(); res(ok); }; const el = this.tela({ titulo: t === 't' ? 'Senha atual do app' : 'Código atual', sub, tipo: t, espera: true, rot: 'Continuar', rodape: [['Cancelar', () => fim(false)]], aoDigitar: async v => { if (!(await checkPin(v))) { this.errou(); return t === 't' ? 'Senha incorreta' : 'Código incorreto'; } localStorage.removeItem('cs_tent'); fim(true); return ''; } }); });
+    if (Perfil.barra()) return Promise.resolve(false); if (!S().pin) return Promise.resolve(true); this.trava(true);
+    return new Promise(res => {
+      const t = this.tipoDe(S().pin), fim = ok => { el.remove(); this._abertas.delete(fim); if (!this.on) this.trava(false); res(ok); }; this._abertas.add(fim);
+      const el = this.tela({ titulo: t === 't' ? 'Senha atual do app' : 'Código atual', sub, tipo: t, espera: true, rot: 'Continuar', rodape: [['Cancelar', () => fim(false)]], aoDigitar: async v => { if (!(await pinConfere(v, S().pin))) { this.errou(); return t === 't' ? 'Senha incorreta' : 'Código incorreto'; } localStorage.removeItem('cs_tent'); fim(true); return ''; } });
+    });
   },
   capa(sim) { document.documentElement.classList.toggle('lock-capa', sim); },
   watch() {
     const capa = document.createElement('div'); capa.id = 'lock-capa'; capa.innerHTML = icon('lock', 34); document.body.appendChild(capa);
-    ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => this.last = Date.now(), { passive: true }));
-    const venceu = desde => +S().autoLock && Date.now() - desde > +S().autoLock * 60000;
-    setInterval(() => { if (venceu(this.last)) this.show(); }, 15000);
-    // ao sair do app o conteúdo some da tela (inclusive da miniatura de troca de apps)
-    addEventListener('pagehide', () => this.capa(true)); addEventListener('pageshow', () => this.capa(false));
+    const venceu = desde => +S()?.autoLock && Date.now() - desde > +S().autoLock * 60000 && !this.comPaciente(), ve = () => { if (venceu(this.last)) this.show(); };
+    // o toque que "acorda" o aparelho não conta como uso: se o tempo já passou, bloqueia em vez de deixar entrar
+    const usa = e => { if (!this.on) { ve(); if (this.on) { if (e.cancelable && e.type !== 'wheel') e.preventDefault(); e.stopImmediatePropagation(); } } this.last = Date.now(); };
+    ['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, usa, true)); addEventListener('wheel', usa, { capture: true, passive: true });
+    addEventListener('click', e => { if (this.on && e.isTrusted && !e.target.closest?.('.lock2,#modals,.gate')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    setInterval(ve, 15000); addEventListener('focus', ve);
+    // ao sair do app o conteúdo some da tela (inclusive da miniatura de troca de apps); voltar pela seta do navegador é como abrir de novo
+    addEventListener('pagehide', () => this.capa(true)); addEventListener('pageshow', e => { if (e.persisted && !this.comPaciente()) this.show(); this.capa(false); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.hiddenAt = Date.now(); this.capa(true); } else { if (this.hiddenAt && venceu(this.hiddenAt)) this.show(); this.capa(false); } });
   },
 };
+{
+  // com a recepção ligada, configuração nova ou entrada na conta podem exigir que a pessoa se identifique
+  const muda = afterRemoteChange; afterRemoteChange = function (cfg) { muda(cfg); if (cfg) Perfil.conferir(); };
+  const entra = Gate.concluir; Gate.concluir = async function (...a) { await entra.apply(this, a); if (!Gate.el) Perfil.conferir(); };
+  const some = Gate.hide; Gate.hide = function () { some.call(this); Lock.trava(false); }; // a entrada da nuvem também prende o fundo: ao sair, solta se não houver bloqueio
+  // link de senha do e-mail: enquanto confere o link, nada do app aparece
+  const rec = Gate.recuperar; Gate.recuperar = async function () { Lock.capa(true); try { await rec.call(this); } finally { Lock.capa(false); } };
+}

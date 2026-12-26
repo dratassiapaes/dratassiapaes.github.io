@@ -1,0 +1,53 @@
+// Troca de nuvem com dois aparelhos, duas abas, tela de entrada e papel. uso: node test/nuvem-nova.js <pastaDaBuild> [filtro]
+const { abrir, criarNuvem } = require('./harness'), fs = require('fs'), os = require('os'), path = require('path'), { execSync } = require('child_process');
+const dir = process.argv[2] || '.', filtro = process.argv[3] || ''; let ruins = 0; const ok = (c, m, x) => { if (!c) ruins++; console.log(c ? '  ✓' : '  ✗', m, c || x === undefined ? '' : JSON.stringify(x).slice(0, 700)); };
+const casos = [], caso = (n, f) => casos.push([n, f]);
+const sinc = t => t.page.evaluate(async () => { while (Cloud.busy) await new Promise(r => setTimeout(r, 30)); await Cloud.sync({ forcar: true }); await new Promise(r => setTimeout(r, 120)); });
+const store = (t, s) => t.page.evaluate(s => DB.req(DB.db.transaction(s).objectStore(s).getAll()), s);
+const entrar = async t => { const p = t.page; await p.waitForSelector('.gate [name=senha]'); await p.fill('.gate [name=email]', t.nuvem.email); await p.fill('.gate [name=senha]', t.nuvem.senha); await p.click('.gate [type=submit]'); await p.waitForSelector('.gate', { state: 'detached', timeout: 20000 }); };
+const muda = async t => { t.serve.dir = dir; t.serve.tipo = 'firebase'; await t.page.reload(); await entrar(t); await t.page.waitForTimeout(400); await sinc(t); };
+const antigo = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'noar-')); fs.writeFileSync(d + '/index.html', execSync('git show 33d4d3d:index.html', { cwd: __dirname, maxBuffer: 1e8 })); return d; };
+const ver = t => t.page.evaluate(() => ({ tags: DB.get('patients', 'p1').tags, odo: Object.keys(DB.get('patients', 'p1').odontograma || {}), cel: DB.get('patients', 'p1').celular, obs1: DB.get('patients', 'p1').obs, lotes: DB.get('products', 'pr1').lotes.map(l => l.lote + l.qtd).join(), b1: DB.get('budgets', 'b1').itens.length, b2: DB.get('budgets', 'b2').itens.length, p3: !!DB.get('patients', 'p3'), p2: DB.get('patients', 'p2').obs, p9: !!DB.get('patients', 'p9') }));
+const semear = () => {
+  DB.put('patients', { id: 'p1', nome: 'Ana', celular: '91911111111', obs: 'x', tags: ['VIP', 'Tirar'], odontograma: { 11: { c: 'carie' }, 12: { c: 'carie' } } }); DB.put('patients', { id: 'p2', nome: 'Bia', celular: '2' }); DB.put('patients', { id: 'p3', nome: 'Excluir depois' });
+  DB.put('products', { id: 'pr1', nome: 'Toxina', unidade: 'un', lotes: [{ lote: 'A', validade: '2030-01-01', qtd: 4 }, { lote: 'B', validade: '2031-01-01', qtd: 10 }] });
+  DB.put('budgets', { id: 'b1', pacienteId: 'p1', data: '2026-12-01', status: 'Em aberto', desconto: 0, itens: [{ nome: 'Lente', qtd: 1, valor: 1000 }, { nome: 'Clareamento', qtd: 1, valor: 500 }] }); DB.put('budgets', { id: 'b2', pacienteId: 'p2', data: '2026-12-01', status: 'Em aberto', desconto: 0, itens: [{ id: 'i1', nome: 'Lente', qtd: 1, valor: 1000 }, { id: 'i2', nome: 'Clareamento', qtd: 1, valor: 500 }] });
+};
+const trabalho = () => {
+  const p = clone(DB.get('patients', 'p1')); p.tags = ['VIP']; delete p.odontograma['12']; p.celular = '91922222222'; DB.put('patients', p); const q = clone(DB.get('products', 'pr1')); q.lotes = q.lotes.filter(l => l.lote !== 'A'); q.lotes[0].qtd = 9; DB.put('products', q);
+  ['b1', 'b2'].forEach(i => { const o = clone(DB.get('budgets', i)); o.itens = o.itens.slice(0, 1); DB.put('budgets', o); }); DB.del('patients', 'p3');
+};
+caso('remoções feitas na nuvem nova não voltam', async () => {
+  const velho = antigo(), nuvem = criarNuvem('supabase'), a = await abrir({ dir: velho, nuvem, demo: false }); await a.page.evaluate(semear); await a.page.evaluate(() => Cloud.sync()); await a.page.waitForTimeout(500);
+  const b = await abrir({ dir: velho, nuvem, demo: false }); await b.page.evaluate(() => Cloud.sync()); await b.page.waitForTimeout(500); await b.ctx.setOffline(true);
+  await b.page.evaluate(() => { const p = DB.get('patients', 'p2'); p.obs = 'editado offline no antigo'; DB.put('patients', p); const u = DB.get('patients', 'p1'); u.obs = 'B offline'; DB.put('patients', u); DB.put('patients', { id: 'p9', nome: 'Criado offline no antigo' }); }); await b.page.waitForTimeout(300); await b.ctx.setOffline(false);
+  nuvem.tipo = 'firebase'; await muda(a); await a.page.waitForTimeout(50); await a.page.evaluate(trabalho); await sinc(a); await muda(b); await sinc(a); await sinc(b);
+  const x = await ver(a), y = await ver(b), certo = { tags: ['VIP'], odo: ['11'], cel: '91922222222', obs1: 'B offline', lotes: 'B9', b1: 1, b2: 1, p3: false, p2: 'editado offline no antigo', p9: true };
+  ok(JSON.stringify(x) === JSON.stringify(certo), 'aparelho A', x); ok(JSON.stringify(y) === JSON.stringify(certo), 'aparelho B', y); const c = await store(b, 'conflitos'); ok(!c.length, 'nada para conferir', c.map(k => [k.oid, k.tipo, k.campos])); ok(!(await store(b, 'sombra')).some(s => s.id.startsWith('v:')), 'a base antiga sai depois de usada');
+  ok(!a.erros.length && !b.erros.length, 'sem erros', [a.erros, b.erros]); await a.fechar(); await b.fechar();
+});
+caso('quem mudou sem buscar não apaga o mais novo do outro', async () => {
+  const velho = antigo(), nuvem = criarNuvem('supabase'), a = await abrir({ dir: velho, nuvem, demo: false }); await a.page.evaluate(semear); await a.page.evaluate(() => Cloud.sync()); await a.page.waitForTimeout(500);
+  const b = await abrir({ dir: velho, nuvem, demo: false }); await b.page.evaluate(() => Cloud.sync()); await b.page.waitForTimeout(400); await a.page.evaluate(() => { localStorage.setItem('cs_sess', 'null'); }); // A perdeu a sessão e não recebeu mais nada
+  await b.page.evaluate(() => { const q = DB.get('products', 'pr1'); q.lotes.push({ lote: 'C', validade: '2032-01-01', qtd: 7 }); DB.put('products', q); const p = DB.get('patients', 'p1'); p.obs = 'novo em B'; DB.put('patients', p); }); await b.page.evaluate(() => Cloud.sync()); await b.page.waitForTimeout(500);
+  nuvem.tipo = 'firebase'; a.serve.dir = dir; a.serve.tipo = 'firebase'; await a.page.reload(); await a.page.waitForSelector('.gate [data-seguir]'); await a.page.click('.gate [data-seguir]'); await a.page.click('.gate [type=submit]'); await entrar(a); await sinc(a);
+  await a.page.evaluate(() => { const p = clone(DB.get('patients', 'p1')); p.celular = '5'; DB.put('patients', p); const q = clone(DB.get('products', 'pr1')); q.minimo = 3; DB.put('products', q); }); await sinc(a); await muda(b); await sinc(a); await sinc(b);
+  const r = t => t.page.evaluate(() => [DB.get('products', 'pr1').lotes.map(l => l.lote).join(''), DB.get('products', 'pr1').minimo, DB.get('patients', 'p1').celular]), x = await r(a), y = await r(b); ok(x[0] === 'ABC' && y[0] === 'ABC' && x[1] === 3 && y[2] === '5', 'lote que só B tinha continua, e a edição de A também', [x, y]);
+  const o = await b.page.evaluate(() => DB.get('patients', 'p1').obs), c = await store(b, 'conflitos'); ok(o === 'novo em B' || c.some(k => k.oid === 'p1' && JSON.stringify(k.campos).includes('novo em B')), 'o texto de B vence ou fica para conferir', [o, c.length]); await a.fechar(); await b.fechar();
+});
+caso('duas abas', async () => {
+  const nuvem = criarNuvem('firebase'), a = await abrir({ dir, nuvem, demo: false }), p = a.page; await p.evaluate(() => { DB.put('patients', { id: 'p1', nome: 'Ana', obs: 'o0', tags: ['x'] }); }); await sinc(a); const b = await a.ctx.newPage(); await b.goto(a.url); await b.waitForSelector('#main'); await b.waitForTimeout(400);
+  await b.evaluate(() => App.editPatient('p1')); await b.waitForTimeout(300); await p.evaluate(() => { DB.put('patients', { ...clone(DB.get('patients', 'p1')), extra: 'da aba 1', celular: '91988887777' }); }); await p.waitForTimeout(400);
+  await b.fill('#modals [name=nome]', 'Ana Maria'); await b.locator('#modals .btn.primary').last().click(); await b.waitForTimeout(600); const d = (await store(a, 'patients')).find(x => x.id === 'p1'), m = await b.evaluate(() => DB.get('patients', 'p1'));
+  ok(d.nome === 'Ana Maria' && d.extra === 'da aba 1' && /98888/.test(d.celular) && m.extra === 'da aba 1', 'salvar numa aba não apaga o que a outra gravou', d);
+  await b.evaluate(() => App.editPatient('p1')); await b.waitForTimeout(300); await p.evaluate(() => { DB.put('patients', { ...clone(DB.get('patients', 'p1')), nome: 'Ana da aba 1' }); }); await p.waitForTimeout(400); await b.fill('#modals [name=nome]', 'Ana da aba 2'); await b.locator('#modals .btn.primary').last().click(); await b.waitForTimeout(600);
+  const c = await store(a, 'conflitos'); ok((await store(a, 'patients')).find(x => x.id === 'p1').nome === 'Ana da aba 2' && c.length === 1 && JSON.stringify(c[0].campos).includes('Ana da aba 1'), 'mesmo campo nas duas: vale a última e a outra fica para conferir', c); ok(!a.erros.length, 'sem erros', a.erros); await a.fechar();
+});
+caso('tela de entrada e papel', async () => {
+  const t = await abrir({ dir, nuvem: criarNuvem('firebase') }), p = t.page; await p.evaluate(() => { window.print = () => {}; printDoc('Teste', '<p>Segredo de Ana</p>', { pacienteNome: 'Ana' }); }); await p.waitForTimeout(200); const papel = () => p.evaluate(() => $('#print-area').textContent.includes('Segredo'));
+  ok(await papel(), 'papel pronto para imprimir'); await t.ir('agenda'); ok(!await papel(), 'mudou de tela, o papel some'); await p.evaluate(() => printDoc('Teste', '<p>Segredo de Ana</p>', { pacienteNome: 'Ana' })); await p.evaluate(() => Cloud.venceu()); await p.waitForSelector('.gate'); ok(!await papel(), 'na tela de entrada também');
+  for (let i = 0; i < 25; i++) await p.keyboard.press('Tab'); ok(await p.evaluate(() => $('#app').inert && !$('#app').contains(document.activeElement)), 'o teclado não alcança o que está atrás'); await entrar(t); ok(await p.evaluate(() => !$('#app').inert), 'depois de entrar, volta ao normal');
+  const x = await p.evaluate(() => { S().clinica.assinatura = 'data:x" onerror="window.furo=1'; const h = profSig(); Perfil.atual = 'recepcao'; const r = profSig(); Perfil.atual = 'dentista'; const n = profSig(false), a = profSig({ img: 'data:,z', em: '2026-12-25T10:00:00', autor: 'Dra. Z' }); return { h, r, n, a, f: window.furo }; });
+  ok(/assinatura cadastrada, impressa em/.test(x.h) && !/ onerror="/.test(x.h) && !/<img/.test(x.r) && !/<img/.test(x.n) && /Assinado em 25\/12\/2026/.test(x.a) && /Dra\. Z/.test(x.a), 'assinatura no papel: cadastrada é dita como tal, recepção sai em branco, ato sai com data', x); await t.fechar();
+});
+(async () => { for (const [n, f] of casos) if (n.includes(filtro)) { console.log(n); try { await f(); } catch (e) { ruins++; console.log('  ✗ parou:', e.message.split('\n').slice(0, 4).join(' | ')); } } console.log(ruins ? ruins + ' problema(s)' : 'TUDO OK'); process.exit(ruins ? 1 : 0); })();

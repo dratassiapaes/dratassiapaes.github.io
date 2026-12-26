@@ -1,0 +1,88 @@
+// Sexta rodada, dinheiro: ninguém paga duas vezes nem deixa de pagar — parcelas, um pagamento para dois atendimentos, sinal de outra coisa, pacote, orçamento.
+// uso: node test/dinheiro-rodada6.js <pastaDaBuild> [bloco,bloco] [pastaFotos]
+const { abrir } = require('./harness'); let falhas = 0; const FOTOS = process.argv[4], T = '#modals .overlay:last-child ';
+const ok = (c, n, x = '') => { console.log(c ? '✓' : '✗', n, c ? '' : JSON.stringify(x)); if (!c) falhas++; };
+async function ini(viewport = 'ipad') {
+  const t = await abrir({ dir: process.argv[2] || '.', demo: false, viewport }), p = t.page, ev = (f, a) => p.evaluate(f, a), pausa = n => p.waitForTimeout(n);
+  await ev(() => {
+    S().clinica.profissional = 'Tassia Ficticia'; S().agendaPausas = []; Object.assign(S().agenda, { inicio: '00:00', fim: '23:59', dias: [0, 1, 2, 3, 4, 5, 6] }); saveS();
+    DB.put('patients', { id: 'p1', nome: 'Rosa Fictícia', celular: '91900000001', ativo: true, tags: [], endereco: {}, criadoEm: todayISO() });
+    [['tox', 'Zz Toxina', 1000], ['lim', 'Zz Limpeza', 200], ['ava', 'Zz Avaliação', 150]].forEach(([id, nome, preco]) => DB.put('procedures', { id, nome, preco, categoria: 'Outros', duracao: 30, ativo: true, custo: 0 }));
+  });
+  const k = { t, p, ev, pausa,
+    limpa: () => ev(() => $$('#modals .overlay').forEach(o => o.remove())),
+    bt: async n => { await p.locator(T + '.modal-f button', { hasText: n }).last().click(); await pausa(300); },
+    rec: ve => ev(ve => { S().pin = 'x'; S().equipe = { recepcao: { ativo: true, nome: 'Bia', pin: 'y', ve: ve || {} } }; Perfil.atual = 'recepcao'; Perfil.certo = true; buildShell(); render(); }, ve),
+    ag: (id, o = {}) => ev(([id, o]) => { DB.put('appointments', { id, pacienteId: 'p1', data: todayISO(), hora: '00:10', duracao: 30, status: 'Agendado', valor: 1000, procedimentos: ['tox'], obs: '', ...o }); }, [id, o]),
+    lanca: (valor, o = {}) => ev(([valor, o]) => { const d = addDays(todayISO(), o.dias || 0), x = { tipo: 'receita', descricao: o.descricao || 'Toxina', categoria: o.categoria ?? 'Procedimentos', valor, vencimento: d, pagoEm: o.aberto ? null : d, forma: 'Pix', pacienteId: 'p1', pacienteNome: 'Rosa Fictícia', ...(o.x || {}) }; return DB.put('transactions', x).id; }, [valor, o]),
+    abre: async id => { await k.limpa(); await ev(id => { Rasc.apagar('finalizar', id); App.finishAppt(id); }, id); await pausa(300); },
+    ve: async () => ({ liga: await p.isChecked(T + '[name=regPag]'), valor: await p.inputValue(T + '[name=valor]'), lista: await p.locator(T + '[data-avul]').innerText({ timeout: 500 }).catch(() => ''), pe: await p.innerText(T + '[data-resumo-pag]') }),
+    fecha: async () => { if (await p.locator(T + '[data-sug] button').count()) await p.locator(T + '[data-sug] button').click(); await k.bt('Finalizar atendimento'); await pausa(400); },
+    trs: () => ev(() => DB.all('transactions').map(x => [x.valor, !!x.pagoEm, x.agendamentoId || '', x.abat?.desc ?? null]).sort((a, b) => b[0] - a[0])), texto: () => p.locator(T).innerText({ timeout: 500 }).catch(() => ''),
+    foto: async n => { if (FOTOS) { await pausa(400); await p.screenshot({ path: `${FOTOS}/${n}-${viewport}.png` }); } }, fim: async () => { ok(!t.erros.length, 'sem erros no console', t.erros); await t.fechar(); } };
+  return k;
+}
+const tot = k => k.ev(() => finR(sum(DB.all('transactions').filter(x => x.tipo === 'receita'), 'valor')));
+const B = {
+  async parcelado() {
+    const k = await ini(); await k.ag('a1'); await k.ev(() => { [333.33, 333.33, 333.34].forEach((valor, i) => { const v = addDays(todayISO(), i * 30); DB.put('transactions', { tipo: 'receita', descricao: `Toxina (${i + 1}/3)`, categoria: 'Procedimentos', valor, vencimento: v, pagoEm: i ? null : v, forma: 'Pix', pacienteId: 'p1', pacienteNome: 'Rosa Fictícia', grupo: 'g1', parcela: i + 1, parcelas: 3 }); }); });
+    await k.abre('a1'); const v = await k.ve(); ok(!v.liga && /1\.000,00/.test(v.lista), 'parcelado à parte conta inteiro, não só a parcela paga', v); await k.fecha(); ok(await tot(k) === 1000, 'total continua 1.000', await k.trs()); await k.fim();
+  },
+  async dois() {
+    const k = await ini(); await k.lanca(1200, { descricao: 'Toxina e limpeza' }); await k.ag('a1'); await k.ag('a2', { hora: '01:00', procedimentos: ['lim'], valor: 200 }); await k.abre('a1'); let v = await k.ve(); ok(!v.liga, 'o primeiro atendimento usa 1.000 dos 1.200', v); await k.fecha(); await k.abre('a2'); v = await k.ve(); ok(!v.liga && /200,00/.test(v.lista), 'os 200 que sobraram servem ao segundo', v); await k.fecha(); ok(await tot(k) === 1200, 'total continua 1.200', await k.trs());
+    await k.ag('a3', { hora: '02:00', procedimentos: ['lim'], valor: 200 }); await k.abre('a3'); v = await k.ve(); ok(v.liga && v.valor === '200,00', 'e não sobra para um terceiro', v); await k.fim();
+  },
+  // o sinal é da toxina: a avaliação de hoje é cobrada, e o sinal continua valendo na semana que vem
+  async outra() {
+    const k = await ini(); await k.lanca(300, { descricao: 'Sinal da toxina' }); await k.ag('a1', { procedimentos: ['ava'], valor: 150 }); await k.abre('a1'); let v = await k.ve(); ok(v.liga && v.valor === '150,00' && /300,00/.test(v.lista) && /sem marcar/.test(v.pe), 'sinal de outra coisa aparece sem marcar, e a tela avisa', v); await k.foto('outra'); await k.fecha();
+    await k.ev(() => { DB.all('transactions').slice().forEach(x => DB.put('transactions', { ...x, pagoEm: addDays(todayISO(), -7), vencimento: addDays(todayISO(), -7) })); DB.put('appointments', { ...DB.get('appointments', 'a1'), data: addDays(todayISO(), -7) }); }); await k.ag('a2'); await k.abre('a2'); v = await k.ve(); ok(v.valor === '700,00', 'uma semana depois, o sinal é descontado da toxina', v); await k.fecha(); ok(await tot(k) === 1150, 'total 1.150', await k.trs()); await k.fim();
+  },
+  // horário finalizado, excluído e marcado de novo no mesmo dia
+  async remarca() {
+    const k = await ini(); await k.lanca(1000); await k.ag('a1'); await k.abre('a1'); await k.fecha(); await k.limpa(); await k.ev(() => DB.del('appointments', 'a1')); await k.ag('a2', { hora: '02:00' }); await k.abre('a2'); const v = await k.ve(); ok(!v.liga, 'o pagamento acompanha o horário novo', v); await k.fecha(); ok(await tot(k) === 1000, 'total continua 1.000', await k.trs()); await k.fim();
+  },
+  async pacote() {
+    const k = await ini(); await k.ev(() => DB.put('packages', { id: 'k1', pacienteId: 'p1', procId: 'tox', sessoes: 3, valor: 2700, data: todayISO(), consumos: [] })); await k.ag('a1'); await k.abre('a1'); let v = await k.ve(); const tx = await k.texto(); ok(!v.liga && /ainda não foi cobrado/.test(tx), 'sessão de pacote não cobra de novo, e avisa que o pacote não foi pago', [v, tx.slice(-500)]); await k.foto('pacote'); await k.fecha(); await k.limpa();
+    await k.abre('a1'); v = await k.ve().catch(() => ({ liga: false })); ok(!v.liga, 'completar o registro depois também não cobra', v); await k.limpa(); ok(await k.ev(() => Pacotes.saldo(DB.get('packages', 'k1'))) === 2, 'gastou uma sessão só'); ok(!(await k.trs()).length, 'e nada foi lançado', await k.trs()); await k.fim();
+  },
+  async orcamento() {
+    const k = await ini(); await k.lanca(300, { descricao: 'Sinal da toxina' }); await k.ev(() => { DB.put('budgets', { id: 'b1', pacienteId: 'p1', data: todayISO(), status: 'Em aberto', itens: [{ procId: 'tox', nome: 'Zz Toxina', qtd: 1, sessoes: 1, valor: 1000 }], desconto: 0, descontoTipo: 'R$', pag: { parcelas: 1, forma: 'Pix' } }); App.approveBudget('b1'); }); await k.pausa(400); ok(/Já existe um pagamento/.test(await k.texto()), 'aprovar o orçamento pergunta do sinal', await k.texto()); await k.foto('orcamento');
+    await k.bt('Sim, descontar'); await k.pausa(300); await k.bt('Aprovar'); await k.pausa(400); ok(await tot(k) === 1000, 'o sinal e o resto somam o orçamento', await k.trs()); await k.limpa(); await k.ag('a1'); await k.abre('a1'); const v = await k.ve(); ok(!v.liga, 'e o atendimento não cobra de novo', v); await k.fecha(); ok(await tot(k) === 1000, 'total continua 1.000', await k.trs()); await k.fim();
+  },
+  // aprova sem lançar, para cobrar a cada visita: o sinal continua valendo e a visita é cobrada
+  async semlancar() {
+    const k = await ini(); await k.lanca(300, { descricao: 'Sinal da toxina' }); await k.ev(() => { DB.put('budgets', { id: 'b1', pacienteId: 'p1', data: todayISO(), status: 'Em aberto', itens: [{ procId: 'tox', nome: 'Zz Toxina', qtd: 1, sessoes: 1, valor: 1000 }], desconto: 0, descontoTipo: 'R$', pag: { parcelas: 1, forma: 'Pix' } }); App.approveBudget('b1'); }); await k.pausa(400); await k.bt('Sim, descontar'); await k.pausa(300); await k.p.locator(T + '[name=semFin]').check(); await k.bt('Aprovar'); await k.pausa(400); ok(await k.ev(() => DB.get('budgets', 'b1').status) === 'Aprovado' && !(await k.ev(() => Orc.semCobranca().length)), 'aprovado sem lançar, sem aviso repetido', await k.texto());
+    await k.limpa(); await k.ag('a1'); await k.abre('a1'); const v = await k.ve(); ok(v.liga && v.valor === '700,00', 'a visita é cobrada, já sem o sinal', v); await k.fecha(); ok(await tot(k) === 1000, 'total 1.000', await k.trs()); await k.fim();
+  },
+  // aprovou sem lançar e depois cobra o que falta: o sinal é descontado. Dois pagamentos que passam do total: desconta até o total
+  async cobradepois() {
+    const k = await ini(), orc = v => k.ev(v => { DB.put('budgets', { id: 'b1', pacienteId: 'p1', data: todayISO(), status: 'Em aberto', itens: [{ procId: 'tox', nome: 'Zz Toxina', qtd: 1, sessoes: 1, valor: v }], desconto: 0, descontoTipo: 'R$', pag: { parcelas: 1, forma: 'Pix' } }); App.approveBudget('b1'); }, v), apaga = () => k.ev(() => { DB.all('transactions').slice().forEach(x => DB.del('transactions', x.id)); DB.del('budgets', 'b1'); });
+    await k.lanca(100, { descricao: 'Sinal da toxina' }); await orc(3000); await k.pausa(400); await k.bt('Sim, descontar'); await k.pausa(300); await k.p.locator(T + '[name=semFin]').check(); await k.bt('Aprovar'); await k.pausa(400); await k.limpa(); await k.ev(() => { App.approveBudget('b1', true); }); await k.pausa(400); ok(/100,00/.test(await k.texto()) && /Já existe um pagamento/.test(await k.texto()), 'cobrar depois também pergunta do sinal', await k.texto()); await k.bt('Sim, descontar'); await k.pausa(300); await k.bt('Lançar cobrança'); await k.pausa(400); ok(await tot(k) === 3000, 'lança 2.900', await k.trs());
+    await k.limpa(); await apaga(); await k.lanca(600, { descricao: 'Sinal da toxina' }); await k.lanca(500, { descricao: 'Pagamento toxina' }); await orc(1000); await k.pausa(400); ok(/Sim, descontar R\$\s1\.000,00/.test(await k.texto()), 'dois pagamentos: desconta até o total', await k.texto()); await k.bt('Sim, descontar'); await k.pausa(300); await k.bt('Aprovar'); await k.pausa(400); ok(await tot(k) === 1100 && await k.ev(() => Orc.falta(DB.get('budgets', 'b1'))) === 0, 'nada novo a cobrar', await k.trs());
+    await k.limpa(); await k.ag('a1', { procedimentos: ['lim'], valor: 200 }); await k.abre('a1'); const v = await k.ve(); ok(/100,00/.test(v.lista), 'e os 100 que passaram ficam livres', v); await k.fim();
+  },
+  // reaberto e aprovado de novo: a sobra desconta uma vez só
+  async reaprova() {
+    const k = await ini(); await k.lanca(500, { descricao: 'Sinal' }); await k.ag('a0', { procedimentos: ['lim'], valor: 200 }); await k.abre('a0'); await k.fecha(); await k.limpa(); await k.ev(() => DB.put('budgets', { id: 'b1', pacienteId: 'p1', data: todayISO(), status: 'Em aberto', itens: [{ procId: 'tox', nome: 'Zz Toxina', qtd: 1, sessoes: 1, valor: 1000 }], desconto: 0, descontoTipo: 'R$', pag: { parcelas: 1, forma: 'Pix' } }));
+    for (const n of ['primeira', 'segunda']) { await k.ev(() => { App.approveBudget('b1'); }); await k.pausa(400); await k.bt('Sim, descontar'); await k.pausa(300); await k.bt('Aprovar'); await k.pausa(400); ok(await tot(k) === 1200 && await k.ev(() => Orc.falta(DB.get('budgets', 'b1'))) === 0, `${n} aprovação: 300 do sinal e 700 novos`, await k.trs()); await k.limpa(); if (n === 'primeira') await k.ev(() => { DB.all('transactions').filter(x => x.orcamentoId === 'b1').forEach(x => DB.del('transactions', x.id)); DB.put('budgets', { ...DB.get('budgets', 'b1'), status: 'Em aberto' }); }); } await k.fim();
+  },
+  // reaberto com o que já foi pago: a sobra continua descontada. E a cobrança do que falta soma ao desconto que já havia
+  async reabre() {
+    const k = await ini(), orc = v => k.ev(v => { DB.put('budgets', { id: 'b1', pacienteId: 'p1', data: todayISO(), status: 'Em aberto', itens: [{ procId: 'tox', nome: 'Zz Toxina', qtd: 1, sessoes: 1, valor: v }], desconto: 0, descontoTipo: 'R$', pag: { parcelas: 1, forma: 'Pix' } }); App.approveBudget('b1'); }, v), falta = () => k.ev(() => Orc.falta(DB.get('budgets', 'b1')));
+    await k.lanca(500, { descricao: 'Sinal' }); await k.ag('a0', { procedimentos: ['lim'], valor: 200 }); await k.abre('a0'); await k.fecha(); await k.limpa(); await orc(1000); await k.pausa(400); await k.bt('Sim, descontar'); await k.pausa(300); await k.bt('Aprovar'); await k.pausa(400); await k.limpa();
+    await k.ev(() => { DB.put('budgets', { ...DB.get('budgets', 'b1'), status: 'Em aberto' }); App.approveBudget('b1'); }); await k.pausa(400); ok(/Sim, descontar R\$\s300,00/.test(await k.texto()), 'reaberto: pergunta da sobra outra vez', await k.texto()); await k.bt('Sim, descontar'); await k.pausa(300); await k.bt('Aprovar'); await k.pausa(400); ok(await tot(k) === 1200 && await falta() === 0, 'nada cobrado de novo', await k.trs());
+    await k.limpa(); await k.ev(() => { DB.all('transactions').slice().forEach(x => DB.del('transactions', x.id)); DB.all('appointments').slice().forEach(x => DB.del('appointments', x.id)); DB.del('budgets', 'b1'); }); await k.lanca(1500, { descricao: 'Sinal da toxina' }); await orc(1000); await k.pausa(400); await k.bt('Sim, descontar'); await k.pausa(300); await k.bt('Aprovar'); await k.pausa(400); await k.limpa();
+    await k.ev(() => { const b = DB.get('budgets', 'b1'); DB.put('budgets', { ...b, itens: [{ ...b.itens[0], valor: 1400 }] }); App.approveBudget('b1', true); }); await k.pausa(400); await k.bt('Sim, descontar'); await k.pausa(300); await k.bt('Lançar cobrança'); await k.pausa(400); ok(await falta() === 0 && await tot(k) === 1500 && await k.ev(() => Orc.credito('b1')) === 1400, 'orçamento aumentou: o desconto soma', await k.trs()); await k.fim();
+  },
+  // o que sobrou de um sinal usado em outra consulta também desconta do orçamento, uma vez só
+  async sobra() {
+    const k = await ini(); await k.lanca(500, { descricao: 'Sinal' }); await k.ag('a0', { procedimentos: ['lim'], valor: 200 }); await k.abre('a0'); await k.fecha(); ok(await tot(k) === 500, 'a limpeza usa 200 do sinal', await k.trs()); await k.limpa();
+    const abre = async () => { await k.ev(() => { if (!DB.get('budgets', 'b1')) DB.put('budgets', { id: 'b1', pacienteId: 'p1', data: todayISO(), status: 'Em aberto', itens: [{ procId: 'tox', nome: 'Zz Toxina', qtd: 1, sessoes: 1, valor: 1000 }], desconto: 0, descontoTipo: 'R$', pag: { parcelas: 1, forma: 'Pix' } }); App.approveBudget('b1'); }); await k.pausa(400); }; await abre(); ok(/300,00/.test(await k.texto()) && /Já existe um pagamento/.test(await k.texto()), 'aprovar pergunta da sobra de 300', await k.texto()); await k.bt('Sim, descontar'); await k.pausa(300); await k.bt('Aprovar'); await k.pausa(400); ok(await tot(k) === 1200, 'cobra só 700', await k.trs()); ok(await k.ev(() => Orc.falta(DB.get('budgets', 'b1'))) === 0, 'e o orçamento fica quitado na conta');
+    await k.p.locator('button', { hasText: 'Desfazer' }).last().click(); await k.pausa(300); ok(await tot(k) === 500 && await k.ev(() => DB.get('budgets', 'b1').status) === 'Em aberto', 'desfazer volta tudo', await k.trs()); await abre(); ok(/300,00/.test(await k.texto()), 'e a sobra volta a ser oferecida', await k.texto()); await k.bt('Sim, descontar'); await k.pausa(300); await k.bt('Aprovar'); await k.pausa(400); await k.limpa(); await k.ag('a1', { hora: '01:00' }); await k.abre('a1'); let v = await k.ve(); ok(!v.liga, 'a visita do orçamento não cobra de novo', v); await k.fecha(); await k.ag('a2', { hora: '02:00', procedimentos: ['lim'], valor: 200 }); await k.abre('a2'); v = await k.ve(); ok(v.liga && v.valor === '200,00', 'e a sobra não é usada duas vezes', v); await k.fim();
+  },
+  async textos() {
+    const k = await ini(); await k.ag('a1'); await k.abre('a1'); await k.ev(() => { $$('#modals details').forEach(d => { d.open = true; }); }); const c = k.p.locator(T + '[name=parcelas], ' + T + '[name=_parc]').first(); await c.fill('3'); await k.pausa(200); const v = await k.ve(); ok(/333,3[34] recebido agora, de R\$\s1\.000,00 em 3x/.test(v.pe), 'parcelado: diz o que entrou agora e o total', v); await k.fim();
+    const r = await ini('iphone'); await r.rec(); await r.ag('a1', { procedimentos: [], valor: '' }); await r.abre('a1'); await r.fecha(); ok(await r.ev(() => DB.get('appointments', 'a1').status) === 'Atendido' && await r.ev(() => DB.all('logs').some(l => /sem cobrança/.test(l.oque))), 'recepção finaliza sem preço: fica registrado para a dentista', await r.texto()); ok(!(await r.t.vazamentos()).length, 'nada vaza no iPhone', await r.t.vazamentos()); await r.fim();
+  },
+};
+(async () => { const so = process.argv[3] || '', nomes = so ? so.split(',') : Object.keys(B); for (const n of nomes) { console.log('— ' + n); try { await B[n](); } catch (e) { ok(false, n + ': parou', e.message.slice(0, 600)); } } console.log(falhas ? falhas + ' FALHA(S)' : 'DINHEIRO RODADA 6 OK'); process.exit(falhas ? 1 : 0); })();
