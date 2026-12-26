@@ -640,7 +640,7 @@ const Cloud = {
     this.busy = true; this.setStatus('sync');
     try {
       const r = await this.ciclo({ forcar });
-      if (r) { if (r.n) afterRemoteChange(r.cfg); this.lastOk = new Date().toISOString(); localStorage.setItem('cs_ok', this.lastOk); await this.arruma(); await this.marcaVisto(); }
+      if (r) { if (r.n) afterRemoteChange(r.cfg); this.lastOk = new Date().toISOString(); localStorage.setItem('cs_ok', this.lastOk); await this.arruma(); await this.marcaVisto(); await Fichas.receber().catch(e => console.warn('fichas', e.message)); }
       this.erro = ''; this.setStatus('ok');
     } catch (e) { console.warn('sync', e.message); this.erro = this.semEspaco(e) ? 'cheio' : e.cod === 'PERMISSION_DENIED' ? 'PERMISSION_DENIED' : e.message; this.setStatus(e.cota ? 'cota' : e.rede ? 'offline' : 'erro'); }
     finally { this.busy = false; this.contar(); if (this.again) { this.again = false; this.soon(800); } }

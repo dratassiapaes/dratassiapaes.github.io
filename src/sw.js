@@ -8,6 +8,7 @@ self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Pr
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin || !u.href.startsWith(self.registration.scope)) return;
+  if (u.pathname.startsWith(new URL('ficha/', self.registration.scope).pathname)) return; // página do paciente: não é o app e não pode tomar o lugar dele na memória
   const pagina = e.request.mode === 'navigate', chave = pagina ? './index.html' : e.request;
   const guardado = () => caches.open(CACHE).then(c => c.match(chave, { ignoreSearch: true }));
   // rede primeiro; com internet ruim, abre o que já está guardado em 4 segundos

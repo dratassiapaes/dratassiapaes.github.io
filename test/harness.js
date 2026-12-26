@@ -75,7 +75,7 @@ async function ligarMock(ctx, nuvem) {
     const readTime = new Date(Math.max(nuvem.relogio, Date.now())).toISOString();
     if (acao === 'batchGet') return J(b.documents.map(n => D.has(n) ? { found: doc(n), readTime } : { missing: n, readTime }));
     if (acao === 'runQuery') {
-      const pai = decodeURIComponent(u.pathname).replace(/^\/v1\//, '').replace(/:runQuery$/, '') + '/registros/', s = b.structuredQuery; if (!meu(pai)) return E(403, 'PERMISSION_DENIED');
+      const pai = decodeURIComponent(u.pathname).replace(/^\/v1\//, '').replace(/:runQuery$/, '') + `/${b.structuredQuery.from[0].collectionId}/`, s = b.structuredQuery; if (!meu(pai)) return E(403, 'PERMISSION_DENIED');
       let l = [...D.keys()].filter(n => n.startsWith(pai) && !n.slice(pai.length).includes('/')).map(doc); const em = d => d.fields.em.timestampValue.slice(0, 26), ig = s.where?.fieldFilter; if (ig) l = l.filter(d => d.fields[ig.field.fieldPath].booleanValue === ig.value.booleanValue);
       l.sort((x, y) => em(x) < em(y) ? -1 : em(x) > em(y) ? 1 : x.name < y.name ? -1 : 1);
       if (s.startAt) { const [t, n] = s.startAt.values, T = t.timestampValue.slice(0, 26); l = l.filter(d => em(d) > T || (em(d) === T && (n ? d.name > n.referenceValue : s.startAt.before))); }

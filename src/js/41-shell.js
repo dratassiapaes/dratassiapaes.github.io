@@ -33,6 +33,7 @@ App.moreMenu = () => UI.modal({ title: 'Menu', size: 'sm', body: `${Perfil.ativo
 const ACOES = [
   ['Agendamento', 'calendar', () => App.newAppt(), 'novo agendamento agendar marcar consulta horario'],
   ['Paciente', 'user', () => App.editPatient(), 'novo paciente cadastrar cadastro'],
+  ['Ficha pelo WhatsApp', 'wa', () => Fichas.escolher(), 'enviar ficha questionario anamnese link whatsapp paciente responder formulario'],
   ['Orçamento', 'file', () => App.editBudget(), 'novo orcamento plano de tratamento'],
   ['Lançar recebimento', 'up', () => App.editTrans(null, { tipo: 'receita' }), 'nova receita receber entrada dinheiro pagamento'],
   ['Lançar despesa', 'down', () => App.editTrans(null, { tipo: 'despesa' }), 'nova despesa pagar conta saida', 'financeiro'],

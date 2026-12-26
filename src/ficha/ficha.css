@@ -1,0 +1,9 @@
+/* página do paciente: o visual é o da anamnese do app (12-pacientes.css) */
+.an-tela[hidden]{display:none}
+.an-topo img{height:40px;width:40px;border-radius:11px}
+.an-centro .btn.ghost{margin-top:10px} .an-centro .an-gr+.an-gr{margin-top:10px}
+.fi-ola{padding:6px 4px 2px} .fi-ola h1{font-family:var(--serif);font-size:27px} .fi-ola p{margin:6px 0 0;color:var(--muted);font-size:16px}
+.fi-campos{display:grid;grid-template-columns:1fr 1fr;gap:12px} .fi-t{grid-column:1/-1} .fi-campos em{font-style:normal}
+.fi-priv{margin:18px auto 6px!important;max-width:34em;text-align:center} .fi-wa{text-decoration:none}
+.an-col>.an-gr{margin-top:6px}
+@media (max-width:560px){.fi-campos{grid-template-columns:minmax(0,1fr)} .an-tela input{font-size:16px}}

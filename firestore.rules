@@ -5,6 +5,35 @@ service cloud.firestore {
     match /clinicas/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+    /* Ficha pelo link (página ficha/): quem responde não tem conta. Sem conta só dá para:
+       1. abrir um convite sabendo o código dele (24 letras sorteadas), enquanto vale. Nunca listar.
+       2. deixar uma resposta nova para esse convite. Nunca ler, mudar ou apagar resposta, nem ver qualquer outro dado.
+       O link aberto a todos ("novo") aceita no máximo 60 respostas por dia, contadas no próprio convite. */
+    match /clinicas/{uid}/convites/{id} {
+      allow get: if resource != null && resource.data.ate > request.time
+        && (resource.data.tipo == 'novo' || !exists(/databases/$(database)/documents/clinicas/$(uid)/respostas/$(id)));
+      allow update: if resource != null && resource.data.tipo == 'novo' && resource.data.ate > request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dia', 'n', 'ult'])
+        && request.resource.data.dia is int && request.resource.data.n is int
+        && request.resource.data.dia == request.time.toMillis() / 86400000
+        && request.resource.data.n == (resource.data.get('dia', 0) == request.resource.data.dia ? resource.data.get('n', 0) + 1 : 1)
+        && request.resource.data.n <= 60
+        && request.resource.data.ult is string && request.resource.data.ult.matches('^[A-Za-z0-9]{24}$')
+        && !exists(/databases/$(database)/documents/clinicas/$(uid)/respostas/$(request.resource.data.ult))
+        && existsAfter(/databases/$(database)/documents/clinicas/$(uid)/respostas/$(request.resource.data.ult));
+    }
+    match /clinicas/{uid}/respostas/{id} {
+      function convite() { return get(/databases/$(database)/documents/clinicas/$(uid)/convites/$(request.resource.data.conv)).data; }
+      function conviteDepois() { return getAfter(/databases/$(database)/documents/clinicas/$(uid)/convites/$(request.resource.data.conv)).data; }
+      allow create: if request.resource.data.keys().hasOnly(['conv', 'em', 'txt']) && request.resource.data.keys().hasAll(['conv', 'em', 'txt'])
+        && request.resource.data.conv is string && request.resource.data.conv.matches('^[A-Za-z0-9]{24}$')
+        && request.resource.data.em == request.time
+        && request.resource.data.txt is string && request.resource.data.txt.size() <= 220000
+        && exists(/databases/$(database)/documents/clinicas/$(uid)/convites/$(request.resource.data.conv))
+        && convite().ate > request.time
+        && ((convite().tipo == 'ficha' && id == request.resource.data.conv)
+          || (convite().tipo == 'novo' && id.matches('^[A-Za-z0-9]{24}$') && convite().get('ult', '') != id && conviteDepois().get('ult', '') == id));
+    }
     // Todo o resto é negado.
     match /{document=**} {
       allow read, write: if false;
