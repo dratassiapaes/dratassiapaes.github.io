@@ -179,7 +179,7 @@ const Ini = {
     return `<div class="card"><h3>${icon('gift')} <span class="grow">Próximos aniversários</span></h3>${l.length ? l.slice(0, 5).map(({ p, d, em }) => `<div class="li" onclick="location.hash='#/paciente/${p.id}'">${avatarHTML(p)}<div class="grow"><div class="t">${esc(p.nome)}</div><div class="s">${em === 0 ? 'Hoje' : em === 1 ? 'Amanhã' : `${+d.slice(8)} de ${MESES[+d.slice(5, 7) - 1].toLowerCase()}`} · ${+d.slice(0, 4) - +p.nascimento.slice(0, 4)} anos</div></div>${em === 0 && CRM.podeMsg(p, 'aniversarios') ? `<button class="btn sm icon wa" aria-label="Parabenizar no WhatsApp" onclick="event.stopPropagation();Ini.waAniv('${p.id}')">${icon('wa', 18)}</button>` : ''}</div>`).join('') : empty('Nenhum aniversário nos próximos 30 dias.', 'gift')}</div>`;
   },
   // atualiza o relógio da central sem redesenhar o resto
-  tique() { if (document.hidden || $('#modals .overlay') || !$('#iniHero')) return; $('#iniHero').innerHTML = this.hero(); $('#iniDia').innerHTML = this.dia(); },
+  tique() { if (!S() || document.hidden || $('#modals .overlay') || !$('#iniHero')) return; $('#iniHero').innerHTML = this.hero(); $('#iniDia').innerHTML = this.dia(); },
 };
 Object.assign(ICONS, {
   play: '<path d="M7 4.5v15l12-7.5z"/>',

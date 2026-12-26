@@ -315,7 +315,7 @@ const Agenda = {
   tick() {
     const t = todayISO();
     if (t !== this._hoje) { if (state.agDate === this._hoje) state.agDate = t; this._hoje = t; this._virou = true; }
-    if (this._virou && DB.cache.settings && $('#main') && !$('#modals .overlay') && !AgArraste.d && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) { this._virou = false; refresh(); return; }
+    if (this._virou && S() && $('#main') && !$('#modals .overlay') && !AgArraste.d && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) { this._virou = false; refresh(); return; }
     $$('[data-agdesde]').forEach(e => e.textContent = this.durTxt(this.desde(e.dataset.agdesde)));
     const m = this.minAgora(); $$('.ag-now,.ag-now-h').forEach(n => { n.style.top = (m - n.dataset.mi) * this.PPM + 'px'; if (n.matches('.ag-now-h')) n.textContent = min2hm(m); }); this.linhaAgora(m);
   },
