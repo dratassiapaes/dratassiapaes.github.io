@@ -473,14 +473,16 @@ const CfgCopias = {
   async todas() { return (await DB.req(DB.db.transaction('copias').objectStore('copias').getAll())).filter(c => c.id.startsWith('c-') && (!c.dono || c.dono === Cloud.meta.dono)).sort((a, b) => b.quando.localeCompare(a.quando)); },
   ligar() { const v = () => { if (!document.hidden) this.diaria(); }; setTimeout(v, 8000); setInterval(v, 1800e3); document.addEventListener('visibilitychange', () => setTimeout(v, 5000)); },
   async diaria() { try { if (Gate.el || !DB.all('patients').length) return; if ((await this.todas()).some(c => c.id === 'c-' + todayISO())) return; await this.criar(); } catch (e) { console.warn('cópia diária', e.message); } },
-  async criar(motivo = '', extra = false) {
+  // antes de trocar de nuvem: uma cópia que nunca é descartada e aparece também na conta nova. Se não der, a troca segue: ela não apaga nada
+  async antesDaTroca() { if (localStorage.getItem('cs_copia_troca') || !temDados()) return; try { await this.criar('Antes da mudança de nuvem', true, ''); localStorage.setItem('cs_copia_troca', '1'); } catch (e) { console.warn('cópia antes da troca', e.message); } },
+  async criar(motivo = '', extra = false, dono = Cloud.meta.dono || '') {
     const dados = {}, blobs = new Map(), n = {}; let tam = 0;
     const guarda = v => { if (typeof v === 'string') { if (v.length > 2000 && v.startsWith('data:')) { const h = 'b-' + SyncMerge.hash(v) + v.length.toString(36); blobs.set(h, v); return '§b:' + h; } return v; } if (Array.isArray(v)) return v.map(guarda); if (v && typeof v === 'object') { const o = {}; for (const k in v) o[k] = guarda(v[k]); return o; } return v; };
     for (const c of COLS) if (c !== 'photos') { const l = await DB.req(DB.db.transaction(c).objectStore(c).getAll()); n[c] = l.length; dados[c] = JSON.stringify(guarda(c === 'settings' ? l.map(cfgSemSenha) : l)); tam += dados[c].length; }
     const novos = [...blobs].reduce((a, [, v]) => a + v.length, 0), est = await navigator.storage?.estimate?.().catch(() => null), livre = est?.quota ? est.quota - est.usage : Infinity;
     if (livre < (tam + novos) * 6) { await this.limpar(2); if (!extra) throw new Error('pouco espaço no aparelho'); }
     const tx = DB.db.transaction('copias', 'readwrite'), s = tx.objectStore('copias'), fim = DB.done(tx);
-    const id = extra ? 'c-x' + Date.now() : 'c-' + todayISO(); s.put({ id, quando: new Date().toISOString(), dono: Cloud.meta.dono || '', motivo, n, tam, dados, b: [...blobs.keys()] }); blobs.forEach((v, id) => s.put({ id, v }));
+    const id = extra ? 'c-x' + Date.now() : 'c-' + todayISO(); s.put({ id, quando: new Date().toISOString(), dono, motivo, n, tam, dados, b: [...blobs.keys()] }); blobs.forEach((v, id) => s.put({ id, v }));
     await fim; await this.limpar(7, id); return id;
   },
   // anota como tudo ficou logo depois de recuperar: é o que permite desfazer e voltar exatamente ao que era
@@ -490,7 +492,7 @@ const CfgCopias = {
   },
   // ficam as diárias, as 3 últimas feitas por você e as 3 últimas que o app fez antes de recuperar ou apagar. A que acabou de ser feita fica sempre
   async limpar(dias, nova = '') {
-    const l = await this.todas(), auto = l.filter(c => !c.id.startsWith('c-x')).slice(0, dias), x = l.filter(c => c.id.startsWith('c-x')), sua = c => c.motivo === 'Feita por você', ex = [...x.filter(sua).slice(0, 3), ...x.filter(c => !sua(c)).slice(0, 3), ...l.filter(c => c.id === nova)], fica = new Set([...auto, ...ex].flatMap(c => [c.id, ...(c.b || [])]));
+    const l = await this.todas(), auto = l.filter(c => !c.id.startsWith('c-x')).slice(0, dias), x = l.filter(c => c.id.startsWith('c-x')), sua = c => c.motivo === 'Feita por você', ex = [...x.filter(sua).slice(0, 3), ...x.filter(c => !sua(c)).slice(0, 3), ...l.filter(c => c.id === nova || c.motivo === 'Antes da mudança de nuvem')], fica = new Set([...auto, ...ex].flatMap(c => [c.id, ...(c.b || [])]));
     const tx = DB.db.transaction('copias', 'readwrite'), s = tx.objectStore('copias'), fim = DB.done(tx); (await DB.req(s.getAllKeys())).forEach(k => { if (!fica.has(k)) s.delete(k); }); await fim;
   },
   async agora() { try { await this.criar('Feita por você', true); UI.toast('Cópia guardada neste aparelho. Ficam as 3 últimas feitas por você.'); this.pintar(); } catch (e) { UI.toast('Não deu para copiar: ' + e.message, 'err'); } },

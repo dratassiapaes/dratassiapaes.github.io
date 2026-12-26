@@ -57,7 +57,7 @@ class Aparelho {
   // primeira entrada numa nuvem já com a versão nova
   async entra(email = 'x') { await this.Cloud.login(email, 's'); this.Gate._antes = null; await this.Gate.concluir(dom()); await this.sinc(); await this.sinc(); }
   // troca de nuvem. buscar=false: "Seguir só com este aparelho"
-  async muda({ buscar = true, entra = true } = {}) { await this.abre('firebase'); const C = this.Cloud; if (!C.mudou) throw new Error('não mudou'); if (buscar) { C.meta.dono ||= C.sess.uid; await C.salvarMeta(); await C.ciclo({ espera: true, soReceber: true }); } await C.mudarNuvem(); this.ls.cs_mudou = '1'; if (entra) await this.entra(); }
+  async muda({ buscar = true, entra = true } = {}) { await this.abre('firebase'); const C = this.Cloud; if (!C.mudou) throw new Error('não mudou'); if (buscar) { C.meta.dono ||= C.sess.uid; await C.salvarMeta(); await C.ciclo({ espera: true, soReceber: true }); await C.cfgAnterior?.().catch(() => {}); } await C.mudarNuvem(); this.ls.cs_mudou = '1'; if (entra) await this.entra(); }
   // deixa o aparelho como o app antigo deixava: sem sombra, só cs_seq
   comoAntigo() { this.ls.cs_seq = String(this.lojas.sombra.get('_meta').cursor || 0); delete this.ls.cs_nuvem; this.lojas.sombra.clear(); }
   conf() { return [...this.lojas.conflitos.values()].map(c => [c.col, c.oid, c.tipo, JSON.stringify(c.campos || '')].join(' ')); }

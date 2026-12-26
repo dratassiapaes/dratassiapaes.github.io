@@ -13,7 +13,7 @@ const blocos = {
     ok(await a.evaluate(() => Cloud.conflitos) === 0 && await b.evaluate(() => Cloud.conflitos) === 0, 'sem aviso falso');
     // janela velha: o cadastro do produto foi aberto antes da baixa
     const v = await a.evaluate(() => { const velho = clone(DB.get('products', 'x1')); Stock.saida('x1', { qtd: 5, lote: 'L1' }); velho.minimo = 7; DB.put('products', velho); const p = DB.get('products', 'x1'); return [Stock.saldo(p), p.minimo]; }); ok(v[0] === 55 && v[1] === 7, 'editar o produto com janela antiga não devolve o que saiu', v);
-    nuvem.falha = ({ r }) => { r.fulfill = () => r.abort(); }; await usa(a, 'x2', 1); await a.reload(); await a.waitForFunction(() => typeof DB !== 'undefined' && DB.cache.products); await usa(a, 'x2', 1); nuvem.falha = null; await usa(b, 'x2', 1); await vai(b, a, b); ok((await s(a))[1] === 47 && (await s(b))[1] === 47, 'recarregar no meio não perde nem dobra', [await s(a), await s(b)]); await fim();
+    nuvem.falha = ({ r }) => { r.fulfill = () => r.abort(); }; await usa(a, 'x2', 1); await a.reload(); await a.waitForFunction(() => typeof DB !== 'undefined' && DB.cache.logs && S()); await usa(a, 'x2', 1); nuvem.falha = null; await usa(b, 'x2', 1); await vai(b, a, b); ok((await s(a))[1] === 47 && (await s(b))[1] === 47, 'recarregar no meio não perde nem dobra', [await s(a), await s(b)]); await fim();
   },
   async sorteio() {
     const { nuvem, A, B, a, b, fim } = await par(); await a.evaluate(() => ['q1', 'q2'].forEach(id => DB.put('products', { id, nome: id, unidade: 'U', lotes: [{ lote: 'L1', validade: '2030-01-01', qtd: 500 }] }))); await vai(a, b);

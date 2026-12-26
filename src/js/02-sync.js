@@ -266,6 +266,14 @@ const Cloud = {
   cota() { const f = (+localStorage.getItem('cs_cota') || 0) - Date.now(); if (f > 65 * 6e4) { localStorage.removeItem('cs_cota'); return 0; } return Math.max(0, f); },
   // esquece o que se referia à nuvem anterior; dados, pendências e conferências do aparelho ficam
   // e a última versão comum de cada registro ("v:") serve de base: sem ela, o que outro aparelho já removeu na nuvem nova voltaria
+  /* As configurações como estão na nuvem anterior. Se este aparelho já as tinha lido antes de existir a "sombra", elas não chegam de novo.
+     E o app antigo as reenvia a toda hora: podem ter subido de novo logo depois da leitura, e aí entram como uma leitura normal.
+     Sem isto, o que outro aparelho mudou nas configurações perderia para o valor antigo e iria para conferência */
+  async cfgAnterior() {
+    const k = 'settings|main', sh = await DB.req(DB.db.transaction('sombra').objectStore('sombra').get(k)), ate = +this.meta.cursor || +this.meta.legado || 0; if (sh?.data || !ate) return;
+    const r = (await this.ad.buscar(this, [k])).rows.find(x => x.id === 'main'); if (!r?.data || r.deleted) return; if (+r.seq > ate) return this.aplicar([r]);
+    const tx = DB.db.transaction('sombra', 'readwrite'), fim = DB.done(tx); tx.objectStore('sombra').put({ id: k, seq: r.seq, data: SyncMerge.resumo(SyncMerge.limpo(r.data)), em: r.data.atualizadoEm || new Date(0).toISOString() }); await fim;
+  },
   async mudarNuvem() {
     const emailAnt = this.sess?.email || this.meta.email || localStorage.getItem('cs_email') || ''; this.logout(); const cheg = await DB.req(DB.db.transaction('chegadas').objectStore('chegadas').getAll()), visto = Math.max(0, Math.min(+this.meta.cursor || +this.meta.legado || 0, ...cheg.map(x => +x.seq - 1 || Infinity))), tx = DB.db.transaction(['sombra', 'chegadas'], 'readwrite'), fim = DB.done(tx), so = tx.objectStore('sombra'); this.meta = { id: '_meta', cols: COLS.join(), nuvem: NUVEM.tipo, veio: true, ...(visto ? { visto } : {}), ...(emailAnt && this.meta.dono ? { emailAnt } : {}) }; // visto: até onde este aparelho leu a nuvem anterior; veio: passou pela troca, mesmo sem saber até onde leu
     const l = await DB.req(so.getAll()); so.clear(); tx.objectStore('chegadas').clear(); so.put(this.meta);
@@ -502,7 +510,7 @@ const Cloud = {
     cand.filter(p => meus.has(p.id) ? deLa && !naNuvem.has('procedures|' + p.id) : real).forEach(p => DB.del('procedures', p.id));
   },
   /* Marco da troca de nuvem (settings|nuvem, só na nuvem, nunca nas configurações do aparelho). Quem leva os dados para a nuvem nova anota:
-     ate: até onde tinha lido a anterior; em: quando entrou; cfg: as configurações como estavam lá.
+     ate: até onde tinha lido a anterior; em: quando entrou; cfg e cfgSeq: as configurações como estavam lá, e em que posição.
      Cada registro leva também o campo "de" = 2 x (visto + 1), mais 1 se subiu como veio da nuvem anterior, sem ter sido mexido.
      visto: até onde o aparelho que mandou tinha lido a anterior. Quem altera depois mantém o maior dos dois.
      Assim quem chega mais tarde sabe qual dos dois é o mais novo e de que versão partiram. O que só um lado mudou ou excluiu vale;
@@ -514,7 +522,7 @@ const Cloud = {
   },
   async leMarco() { const { rows } = await this.ad.buscar(this, ['settings|nuvem']); return rows[0]?.data ? rows[0] : null; },
   async funda() {
-    const m = this.meta; if (!m.fundar) return; const r = await this.gravaMarco({ ate: m.visto, em: m.em, cfg: m.fundar.cfg || null }); if (r === 'recusado') return;
+    const m = this.meta; if (!m.fundar) return; const r = await this.gravaMarco({ ate: m.visto, em: m.em, cfg: m.fundar.cfg || null, cfgSeq: m.fundar.seq || 0 }); if (r === 'recusado') return;
     const la = r === 'mudou' ? (await this.leMarco())?.data : null; // outro aparelho chegou no mesmo instante: vale o dele
     if (la && +la.em !== m.em) await this.segueMarco(la); else { /* em igual: era o meu, e a resposta tinha se perdido */ Object.assign(m, { ate: m.visto, em: m.em }); await this.filaExcluidos(); }
     delete this.meta.fundar; await this.salvarMeta();
@@ -522,7 +530,7 @@ const Cloud = {
   // já havia um marco: passa a contar a partir dele
   async segueMarco(marco) {
     const v = this.meta, k = 'v:settings|main', velS = await DB.req(DB.db.transaction('sombra').objectStore('sombra').get(k)); Object.assign(v, { em: +marco.em || v.em || 0, ate: +marco.ate || 0 });
-    if (marco.cfg && (v.visto || 0) >= v.ate && !(velS?.data && velS.seq <= v.ate)) { const tx = DB.db.transaction('sombra', 'readwrite'), fim = DB.done(tx); tx.objectStore('sombra').put({ id: k, data: marco.cfg, em: '', seq: v.ate }); await fim; }
+    if (marco.cfg && (v.visto || 0) >= Math.max(v.ate, +marco.cfgSeq || 0) && !(velS?.data && velS.seq <= v.ate)) { const tx = DB.db.transaction('sombra', 'readwrite'), fim = DB.done(tx); tx.objectStore('sombra').put({ id: k, data: marco.cfg, em: '', seq: v.ate }); await fim; }
     await this.filaExcluidos();
   },
   // excluído na nuvem anterior, e a nova ainda não sabe: sem isso, um aparelho atrasado traria de volta
@@ -534,7 +542,7 @@ const Cloud = {
   // este aparelho tinha lido mais da nuvem anterior que os outros, e já mandou tudo: o marco avança para os que ainda vão chegar
   async marcaVisto() {
     const m = this.meta; if (!m.visto || !m.ate || m.fundar || m.ate >= m.visto || await DB.req(DB.db.transaction('outbox').objectStore('outbox').count())) return;
-    const r = await this.leMarco(); if (!r) return; if (+r.data.ate < m.visto && await this.gravaMarco({ ate: m.visto, em: r.data.em, cfg: r.data.cfg || null }, { seq: r.seq, h: r.h, n: r.n }) !== 'ok') return; m.ate = m.visto; await this.salvarMeta();
+    const r = await this.leMarco(); if (!r) return; if (+r.data.ate < m.visto && await this.gravaMarco({ ate: m.visto, em: r.data.em, cfg: r.data.cfg || null, cfgSeq: r.data.cfgSeq || 0 }, { seq: r.seq, h: r.h, n: r.n }) !== 'ok') return; m.ate = m.visto; await this.salvarMeta();
   },
   // depois da primeira leitura completa: o que existe aqui e a nuvem nunca teve entra na fila de envio
   async varrer() {
@@ -851,10 +859,11 @@ const Gate = {
      Sem sessão, oferece entrar na conta anterior ou seguir só com o que está aqui. */
   async mudanca() {
     const C = Cloud, da = C.lastOk ? new Date(C.lastOk).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : ''; let motivo = 'É preciso entrar mais uma vez na conta anterior para buscar o que foi feito em outros aparelhos.', rede = false;
+    this.tela('Mudando para a nova nuvem', '<div class="small cfg-msg muted" data-msg role="status">Guardando uma cópia neste aparelho…</div>'); await CfgCopias.antesDaTroca();
     const pronto = async b => { await C.mudarNuvem(); localStorage.setItem('cs_mudou', '1'); if (!b && S()) { S().parcialEm = new Date().toISOString(); saveS(); } /* os outros aparelhos ficam sabendo que daqui pode ter subido versão antiga */ Ativ.add('Mudança de nuvem', b ? 'Dados da nuvem anterior conferidos' : 'Sem buscar na nuvem anterior'); this.hide(); this.show(b ? 'Tudo o que estava na nuvem anterior já está neste aparelho. Entre na conta da nova nuvem para guardar uma cópia lá.' : 'Entre na conta da nova nuvem. O que está neste aparelho será guardado lá.'); };
     if (C.sess && C.ad.pronto()) {
       const msg = $('[data-msg]', this.tela('Mudando para a nova nuvem', '<div class="small cfg-msg muted" data-msg role="status">Buscando o que falta na nuvem anterior…</div>'));
-      try { C.meta.dono ||= C.sess.uid; await C.salvarMeta(); await C.ciclo({ espera: true, soReceber: true, onProgress: n => { msg.textContent = `Buscando na nuvem anterior… ${n} registros`; } }); if (C.meta.refazer?.length) throw new Error('Alguns registros chegaram incompletos.'); return pronto(true); }
+      try { C.meta.dono ||= C.sess.uid; await C.salvarMeta(); await C.ciclo({ espera: true, soReceber: true, onProgress: n => { msg.textContent = `Buscando na nuvem anterior… ${n} registros`; } }); if (C.meta.refazer?.length) throw new Error('Alguns registros chegaram incompletos.'); await C.cfgAnterior().catch(e => console.warn('configurações anteriores', e.message)); return pronto(true); }
       catch (e) { console.warn('mudança', e.message); if (C.sess) { rede = true; motivo = 'Não consegui buscar os dados na nuvem anterior. ' + e.message; } }
     }
     const f = this.tela('O app mudou de nuvem', `<div class="alert ${rede ? 'warn' : 'info'}" style="margin:0">${icon(rede ? 'alert' : 'shield', 18)}<div>${esc(motivo)}<br>Os dados deste aparelho estão guardados.${da ? ` Última sincronização: <b>${da}</b>.` : ''}</div></div>
@@ -899,7 +908,7 @@ const Gate = {
         if (!vazia && !temAqui) await Cloud.limparLocal(); // aparelho novo: só recebe
         // tudo o que depende da internet vem antes: se cair aqui, a próxima tentativa recomeça do mesmo ponto
         const marco = !vazia && temAqui ? (await Cloud.leMarco())?.data : null, v = Cloud.meta, le = k => DB.req(DB.db.transaction('sombra').objectStore('sombra').get(k)), velS = await le('v:settings|main');
-        if (temAqui && v.visto && !marco) Object.assign(v, { em: Cloud.agora(), fundar: { cfg: velS?.data || null } });
+        if (temAqui && v.visto && !marco) Object.assign(v, { em: Cloud.agora(), fundar: { cfg: velS?.data || null, seq: velS?.seq || 0 } });
         else if (marco) await Cloud.segueMarco(marco);
         if (!vazia && temAqui) v.junta = [DB.all('procedures').map(p => p.id), DB.all('procedures').some(p => !procFab(p))];
         v.varrido = false; v.completo = vazia; if (vazia || (temAqui && v.legado === undefined)) await Cloud.markAll(); // o que existe aqui sobe, inclusive as fotos

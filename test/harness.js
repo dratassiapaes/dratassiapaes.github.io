@@ -105,7 +105,7 @@ async function abrir({ dir, demo = true, viewport = 'ipad', nuvem = criarNuvem()
   if (login && nuvemLigada) {
     await page.fill('.gate [name=email]', nuvem.email); await page.fill('.gate [name=senha]', nuvem.senha); await page.click('.gate [type=submit]'); await page.waitForSelector('.gate', { state: 'detached', timeout: 9000 }).catch(async () => { throw new Error('login travou: ' + await page.textContent('.gate').catch(() => '') + ' | ' + erros.join(' | ')); });
     await page.waitForTimeout(500);
-    await page.evaluate(({ demo, tema }) => { S().onboarding = true; if (tema) S().tema = tema; saveS(); $$('#modals .overlay').forEach(o => o.remove()); applyTheme(); if (demo && !DB.all('patients').length) loadDemo(); render(); }, { demo, tema });
+    await page.evaluate(({ demo, tema }) => { S().onboarding = true; if (tema) S().tema = tema; saveS(); $$('#modals .overlay').forEach(o => o.remove()); applyTheme(); if (demo && !DB.all('patients').length) loadDemo(); render(); return Cloud.gravado?.(); }, { demo, tema }); // só segue com os exemplos já guardados no aparelho
   }
   const ir = async h => { await page.evaluate(h => { $$('#modals .overlay').forEach(o => o.remove()); location.hash = '#/' + h; }, h); await page.waitForTimeout(250); };
   // elementos que passam da borda direita da tela (fora de áreas com rolagem própria)
