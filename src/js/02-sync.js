@@ -349,7 +349,10 @@ const Cloud = {
     });
     return { novos, rows };
   },
+  // entrou outra conta no meio de um ciclo: o que faltava dele para aqui, para nada de uma conta ir para a outra
+  mesmaConta() { if (this._de && this.sess?.uid !== this._de) throw new Error('A conta mudou no meio da sincronização.'); },
   async aplicar(rows, { meta, usando = false } = {}) {
+    this.mesmaConta();
     this.desconhecidas += rows.filter(r => !COLS.includes(r.col)).length;
     const marco = rows.find(this.ehMarco); rows = rows.filter(r => COLS.includes(r.col) && r.id && !this.ehMarco(r)); const M = SyncMerge, mudou = [];
     const tx = DB.db.transaction([...new Set(rows.map(r => r.col)), 'outbox', 'sombra', 'chegadas', 'conflitos'], 'readwrite'), fim = DB.done(tx); fim.catch(() => {});
@@ -583,7 +586,7 @@ const Cloud = {
         const vel = !sh && await DB.req(DB.db.transaction('sombra').objectStore('sombra').get('v:' + it.id)), w = Math.max(this.meta.visto || 0, vel?.seq || 0), copia = !sh && data && w > 0 && !!(vel ? vel.data && M.igual(res, vel.data) : ob.cp);
         b.de = 2 * Math.max(w, sh ? Math.floor(sh.de / 2) - 1 : 0) + 2 + (copia ? 1 : 0); if (copia) b.ed = Date.parse(data.atualizadoEm) || em;
       }
-      ad.montar(this, b);
+      this.mesmaConta(); ad.montar(this, b);
       if (lote.length && (peso + b.peso > ad.LOTE || nw + b.q > ad.MAX)) await envia();
       lote.push(b); peso += b.peso; nw += b.q;
     }
@@ -600,7 +603,7 @@ const Cloud = {
       const junta = r => { const rem = r.deleted ? null : { ...(r.data || {}), id: f.id }; if (rem) { const cx = { base: !!sh?.data, local: true, perdas: [] }; obj = { ...M.registro(f.c, sh?.data || undefined, obj, rem, cx) }; perdas.push(...cx.perdas.filter(x => x.p[0] !== 'atualizadoEm')); if (cx.risco) this._risco.add(f.id); } sh = { id: k, seq: r.seq, data: M.resumo(M.limpo(rem)), h: r.h, n: r.n, tam: r.tam }; };
       if (est && !(sh?.seq >= est.seq)) junta(est);
       for (let v = 0; v < 3; v++) {
-        const b = { k, col: f.c, oid: f.id, t: Date.now(), data: obj, sh }; ad.montar(this, b);
+        const b = { k, col: f.c, oid: f.id, t: Date.now(), data: obj, sh }; this.mesmaConta(); ad.montar(this, b);
         const { mudou } = await ad.enviar(this, [b], async () => { if (this._falhas.get(k) === f) this._falhas.delete(k); if (obj !== f.obj && !this.ocupado()) this.noCache(f.c, f.id, clone(obj)); this.setStatus(); });
         if (!mudou.length) break; const { rows } = await ad.buscar(this, [k]); if (rows[0]) junta(rows[0]); else sh = null;
       }
@@ -619,7 +622,7 @@ const Cloud = {
       if (!navigator.locks) return roda();
       for (let i = 0; ; i++) { let ok = false; const r = await navigator.locks.request('cs-sync', { ifAvailable: true }, async l => { if (!l && !(espera && i > 20)) return null; ok = true; return roda(); }); if (ok) return r; if (!espera) return null; await new Promise(s => setTimeout(s, 500)); }
     };
-    this._ciclo = comTrava(); try { return await this._ciclo; } finally { this._ciclo = null; }
+    this._de = this.sess?.uid; this._ciclo = comTrava(); try { return await this._ciclo; } finally { this._ciclo = null; this._de = null; }
   },
   async sync({ forcar = false } = {}) {
     if (!this.on() || Gate.el || !this.vinculado()) return; // conta ainda não confirmada para este aparelho: não envia nem recebe
@@ -879,6 +882,7 @@ const Gate = {
       const n = Cloud.pendentes + Cloud._falhas.size;
       const vai = await this.perguntar('Este aparelho tem dados de outra conta', `<div class="alert warn" style="margin:0">${icon('alert', 18)}<div>Para entrar como <b>${esc(Cloud.sess.email)}</b>, os dados da outra conta serão retirados deste aparelho. Eles continuam na nuvem dela.${n ? `<br><br><b>Atenção:</b> ${n} ${n > 1 ? 'alterações ainda não foram enviadas e serão perdidas' : 'alteração ainda não foi enviada e será perdida'}. Se forem importantes, volte e entre com a conta anterior.` : ''}</div></div>`, 'Retirar e entrar', 'Voltar');
       if (!vai) return this.volta();
+      while (Cloud._ciclo) await Cloud._ciclo.catch(() => {}); // o ciclo da conta anterior termina antes da limpeza
       await Cloud.limparLocal();
       msg = $('[data-msg]', this.tela('Preparando o aparelho', '<div class="small cfg-msg" data-msg>Aguarde…</div>'));
     }
