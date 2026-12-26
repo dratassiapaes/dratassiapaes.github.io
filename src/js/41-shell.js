@@ -23,11 +23,12 @@ function buildShell() {
     ${Perfil.podeTela('config') ? `<div class="nav nav-fix"><a href="#/config" data-nav="config">${icon('settings')}<span>Configurações</span></a></div>` : '<div class="nav-fix"></div>'}<div class="sh-quem"></div><div class="side-foot" data-sync></div></aside>
   <div class="content"><header class="topbar">${c.logo ? `<img class="mlogo" src="${esc(c.logo)}" alt="">` : ''}<h1 id="ptitle"></h1>
     <button class="sh-find" onclick="Busca.abrir()" aria-label="Buscar paciente, tela ou ação">${icon('search', 19)}<span>Buscar paciente, tela ou ação</span><kbd>${mac ? '⌘' : 'Ctrl'} K</kbd></button>
+    <button class="btn sh-ass" onclick="Ass.abrir()" aria-label="Assistente">${icon('assist', 20)}<span>Assistente</span></button>
     <button class="btn sh-new" onclick="App.quickAdd()" aria-label="Novo cadastro">${icon('plus')}<span>Novo</span></button></header>
     <main id="main" tabindex="-1"></main></div>
   <nav class="bottomnav" aria-label="Menu">${BOTTOM.map(k => { const [, l, ic] = navItens().find(n => n[0] === k); return `<a href="#/${k}" data-nav="${k}">${icon(ic, 23)}<span>${l}</span></a>`; }).join('')}<button onclick="App.moreMenu()" data-nav="_more">${icon('menu', 23)}<span>Mais</span></button></nav>`; Perfil.pintar();
 }
-App.moreMenu = () => UI.modal({ title: 'Menu', size: 'sm', body: `${Perfil.ativo() ? `<div class="sh-quem" onclick="event.target.closest('button')&&UI.close()">${Perfil.linha()}</div>` : ''}<div class="sheet-menu">${navGrupos(navItens().filter(n => !BOTTOM.includes(n[0])), ([k, l, ic]) => `<a href="#/${k}" onclick="UI.close()">${icon(ic)}<span style="flex:1">${l}</span>${navBadge(k)}${icon('right', 16)}</a>`, 'grp')}</div><div class="small muted mt" data-sync></div>`, onOpen: () => Cloud.setStatus() });
+App.moreMenu = () => UI.modal({ title: 'Menu', size: 'sm', body: `${Perfil.ativo() ? `<div class="sh-quem" onclick="event.target.closest('button')&&UI.close()">${Perfil.linha()}</div>` : ''}<div class="sheet-menu"><a href="javascript:void 0" onclick="UI.close();Ass.abrir()">${icon('assist')}<span style="flex:1">Assistente</span>${icon('right', 16)}</a>${navGrupos(navItens().filter(n => !BOTTOM.includes(n[0])), ([k, l, ic]) => `<a href="#/${k}" onclick="UI.close()">${icon(ic)}<span style="flex:1">${l}</span>${navBadge(k)}${icon('right', 16)}</a>`, 'grp')}</div><div class="small muted mt" data-sync></div>`, onOpen: () => Cloud.setStatus() });
 
 /* ---------- ações rápidas: usadas no botão Novo e na busca. O 5º item é a área que a recepção precisa ter liberada ---------- */
 const ACOES = [

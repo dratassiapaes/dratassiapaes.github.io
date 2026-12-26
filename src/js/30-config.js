@@ -515,7 +515,7 @@ App.wipe = async () => {
       const f = F.read(m); if (f.w.toUpperCase() !== 'APAGAR') return false;
       try {
         if (f.copia) await CfgCopias.criar('Antes de apagar tudo', true); else { const tx = DB.db.transaction('copias', 'readwrite'); tx.objectStore('copias').clear(); await DB.done(tx); }
-        const { pin, autoLock, tema, equipe } = S(); await DB.clearAll(); ensureSettings(); Object.assign(S(), { pin, autoLock, tema, onboarding: true, ...(equipe ? { equipe } : {}) }); saveS(); seedProcedures(); Ativ.add('Todos os dados apagados'); buildShell(); location.hash = '#/inicio'; render(); UI.toast('Dados apagados');
+        const { pin, autoLock, tema, equipe, semFabrica } = S(); await DB.clearAll(); ensureSettings(); Object.assign(S(), { pin, autoLock, tema, onboarding: true, ...(semFabrica ? { semFabrica } : {}), ...(equipe ? { equipe } : {}) }); saveS(); if (!semFabrica) seedProcedures(); Ativ.add('Todos os dados apagados'); buildShell(); location.hash = '#/inicio'; render(); UI.toast('Dados apagados');
       } catch (e) { UI.toast('Não deu para apagar: ' + e.message, 'err'); return false; }
     } }] });
 };

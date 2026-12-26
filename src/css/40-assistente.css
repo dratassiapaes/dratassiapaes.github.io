@@ -1,0 +1,22 @@
+/* ---------- assistente (43-assistente.js) ---------- */
+.modal.ass{max-width:600px;height:min(760px,calc(100dvh - 40px))}
+.ass .modal-b{padding:0;display:flex;flex-direction:column;overflow:hidden}
+.as-l{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:18px 18px 8px;display:flex;flex-direction:column;gap:12px;position:relative}
+.as-l::before{content:"";flex:1 0 0}
+.as-m{align-self:flex-start;max-width:94%;background:var(--surface2);border-radius:18px 18px 18px 5px;padding:12px 15px;line-height:1.5;overflow-wrap:anywhere}
+.as-m.eu{align-self:flex-end;max-width:85%;background:var(--primary);color:var(--on-primary);border-radius:18px 18px 5px 18px}
+.as-m p{margin:8px 0} .as-m .as-g{line-height:1.6} .as-m small{font-size:13px}
+.as-ok{color:var(--ok)} .as-ok .ic{vertical-align:-3px}
+.as-t{list-style:none;margin:10px 0;padding:0;display:grid}
+.as-t li{display:flex;justify-content:space-between;gap:14px;padding:7px 0;border-top:1px solid var(--line)} .as-t li:last-child{border-bottom:1px solid var(--line)}
+.as-t li>span{min-width:0} .as-t li>b{text-align:right;font-weight:620;font-variant-numeric:tabular-nums} .as-t small{display:block;color:var(--muted)}
+.as-t s{color:var(--muted);font-weight:450;margin-right:6px}
+.as-o{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.as-o :is(.btn,.chip){min-height:44px;white-space:normal;text-align:left} .as-o .btn{background:var(--surface);display:inline-block} .as-o .btn.primary{background:var(--primary);color:var(--on-primary)} .as-o .btn.danger{background:#b3382f;color:#fff} .as-o .btn.wa{background:#e2f5e9} [data-theme=dark] .as-o .btn.wa{background:#17382a} .as-o .btn.ghost{background:transparent}
+.as-o .btn small{opacity:.75;margin-left:4px}
+.as-f{flex-shrink:0;display:flex;gap:8px;padding:10px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--surface)}
+.as-f input{flex:1;min-width:0;min-height:48px;font-size:16px;border-radius:24px;padding:0 18px} .as-f .btn{min-width:48px;min-height:48px;border-radius:50%}
+.teclado .as-f{padding-bottom:10px}
+.sh-ass{min-height:44px}
+@media (max-width:700px){ .modal.ass{height:92dvh} .as-l{padding:14px 14px 6px} .sh-ass span{display:none} .sh-ass{min-width:44px;padding:8px} .teclado .modal.ass{height:100%} }
+@media (max-width:400px){ .topbar:has(.sh-volta) .sh-ass{display:none} }

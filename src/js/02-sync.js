@@ -505,7 +505,7 @@ const Cloud = {
   async arruma() { const j = this.meta.junta; if (!j || !this.meta.varrido) return; await this.limpaFabrica(j[0], j[1]); delete this.meta.junta; await this.salvarMeta(); },
   // dois aparelhos que começaram separados: a lista de fábrica de um sai quando o outro tem lista de verdade. O que já foi usado fica
   async limpaFabrica(meus, real) {
-    meus = new Set(meus); const usado = JSON.stringify(COLS.filter(c => !['procedures', 'settings', 'logs', ...LAZY].includes(c)).map(c => DB.all(c))), l = DB.all('procedures'), deLa = l.some(p => !meus.has(p.id) && !procFab(p)), so = DB.db.transaction('sombra').objectStore('sombra');
+    meus = new Set(meus); const usado = JSON.stringify(COLS.filter(c => !['procedures', 'settings', 'logs', ...LAZY].includes(c)).map(c => DB.all(c))), l = DB.all('procedures'), deLa = !!S().semFabrica || l.some(p => !meus.has(p.id) && !procFab(p)), so = DB.db.transaction('sombra').objectStore('sombra');
     const cand = l.filter(p => procFab(p) && !usado.includes(`"${p.id}"`)), naNuvem = new Set((await Promise.all(cand.map(p => DB.req(so.getKey('procedures|' + p.id))))).filter(Boolean));
     cand.filter(p => meus.has(p.id) ? deLa && !naNuvem.has('procedures|' + p.id) : real).forEach(p => DB.del('procedures', p.id));
   },
@@ -922,7 +922,7 @@ const Gate = {
       Cloud.erro = e.message; Cloud.status = e.cota ? 'cota' : e.rede ? 'offline' : 'erro'; // os dados já estavam aqui: entra e sincroniza depois
     }
     ['cs_mudou', 'cs_depois'].forEach(k => localStorage.removeItem(k)); this._antes = null;
-    ensureSettings(); if (!DB.all('procedures').length) seedProcedures();
+    ensureSettings(); if (!DB.all('procedures').length && !S().semFabrica) seedProcedures();
     Ativ.add('Entrada na conta'); applyTheme(); buildShell(); this.hide(); render(); Cloud.contar(); Cloud.soon(100);
     if (Lock.on) Lock.liberar();
     if (Senha.pinVazado() || localStorage.getItem('cs_esqueci')) await Lock.novaObrigatoria(!!localStorage.getItem('cs_esqueci'));
