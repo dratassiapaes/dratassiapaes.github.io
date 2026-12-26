@@ -20,3 +20,15 @@
 .sh-ass{min-height:44px}
 @media (max-width:700px){ .modal.ass{height:92dvh} .as-l{padding:14px 14px 6px} .sh-ass span{display:none} .sh-ass{min-width:44px;padding:8px} .teclado .modal.ass{height:100%} }
 @media (max-width:400px){ .topbar:has(.sh-volta) .sh-ass{display:none} }
+/* conversa por voz (44-voz.js) */
+.as-f[hidden],.as-v[hidden]{display:none}
+.as-f:has(input:not(:placeholder-shown)) .as-fala,.as-f:has(.as-fala):has(input:placeholder-shown) .as-env{display:none}
+.as-v{flex-shrink:0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;justify-items:center;gap:6px 14px;padding:14px 18px calc(16px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--surface)}
+.as-v p{grid-column:1/-1;margin:4px 0 0;min-height:3em;max-height:4.5em;overflow:hidden;text-align:center;line-height:1.5;color:var(--muted);text-wrap:balance} .as-v[data-est=faz] p,.as-v[data-est=ouve] p{color:var(--text)}
+.as-vb{width:48px;height:48px;border:0;border-radius:50%;background:var(--surface2);color:var(--text);display:grid;place-items:center;cursor:pointer}
+.as-mic{position:relative;width:76px;height:76px;border:0;border-radius:50%;background:var(--surface2);color:var(--primary);display:grid;place-items:center;cursor:pointer} .as-mic .ic{position:relative}
+.as-mic i{position:absolute;inset:0;border-radius:50%;background:var(--primary);opacity:0}
+.as-v[data-est=ouve] .as-mic{background:var(--primary);color:var(--on-primary)} .as-v[data-est=ouve] .as-mic i{animation:as-ouve 1.6s ease-out infinite}
+.as-v[data-est=faz] .as-mic{opacity:.6} .as-v[data-est=fala] .as-mic{box-shadow:0 0 0 3px var(--primary)}
+@keyframes as-ouve{0%{transform:scale(1);opacity:.35}100%{transform:scale(1.45);opacity:0}}
+@media (prefers-reduced-motion:reduce){ .as-v[data-est=ouve] .as-mic i{animation:none;transform:scale(1.15);opacity:.25} }

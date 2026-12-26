@@ -9,6 +9,15 @@ const usa = p => ({
   proc: n => p.evaluate(n => { const x = DB.all('procedures').find(p => p.nome.startsWith(n)); return x && { preco: x.preco, ex: procPrecoExemplo(x), n: (x.precos || []).length, ativo: x.ativo !== false, duracao: x.duracao }; }, n),
 });
 const B = {
+  // do jeito que se fala: rodeios, etapas e correções no meio do caminho
+  async falado() {
+    const t = await abrir({ dir, demo: true, viewport: 'ipad' }), p = t.page, u = usa(p); await p.click('.sh-ass');
+    await u.diz('eu preciso alterar o valor de um procedimento'); await u.diz('limpeza de pele'); await u.diz('250'); let r = await u.diz('não, para 300'); ok(/300,00/.test(r) && (await u.proc('Limpeza de pele')).preco === 200, 'pergunta em etapas e aceita correção', r); await u.diz('sim'); ok((await u.proc('Limpeza de pele')).preco === 300, 'grava o valor corrigido');
+    await u.diz('muda a limpeza de pele para 250'); r = await u.diz('agenda a Mariana segunda às 8'); ok(/Vou agendar|Conflito/.test(r) && (await u.proc('Limpeza de pele')).preco === 300, 'outro pedido no lugar do "sim" não vira preço', r); await u.diz('não'); await u.diz('muda a limpeza de pele para 250'); r = await u.diz('não era isso'); ok(/não mudei nada/.test(r) && (await u.proc('Limpeza de pele')).preco === 300, '"não era isso" não muda', r);
+    for (const [q, re] of [['me diz quanto que a gente ganhou esse mês', /Recebido/], ['quanto que tá o clareamento caseiro', /750,00/], ['o botox do terço superior tá quanto', /1\.300,00/], ['eu quero que você mude o valor do skinbooster para R$ 1.200', /1\.100,00.*1\.200,00/], ['coloca aí que eu gastei 80 reais com almoço', /O que foi ?Almoço/], ['dá pra você aumentar 5% na estética facial', /Aumentar 5%/], ['você pode me dizer o telefone da Mariana', /98100-0000/]]) { r = await u.diz(q); ok(re.test(r), q, r); await u.diz('não'); }
+    for (const [q, tit] of [['anota pra mim comprar luva amanhã', 'Comprar luva'], ['preciso que você me lembre de ligar pro contador na segunda', 'Ligar pro contador'], ['me lembra amanhã de pagar o aluguel', 'Pagar o aluguel']]) { await u.diz(q); const x = await p.evaluate(() => Tarefas.abertas().sort((a, b) => b.criadoEm.localeCompare(a.criadoEm))[0]); ok(x.titulo === tit && x.prazo, q, x); }
+    await u.diz('cadastra o paciente Joao Pedro Lima'); await u.diz('não, o nome é Joana Pedrosa Lima'); r = await u.diz('91 98888-7777'); ok(/Joana Pedrosa Lima.*98888-7777/.test(r), 'corrige o nome e completa o celular', r); await u.diz('pode'); ok(await p.evaluate(() => DB.all('patients').some(x => x.nome === 'Joana Pedrosa Lima' && x.celular === '(91) 98888-7777') && !DB.all('patients').some(x => x.nome === 'Joao Pedro Lima')), 'grava só o certo'); return t;
+  },
   // o que a Fala entende, com o relógio parado numa quinta-feira
   async fala() {
     const t = await abrir({ dir, demo: true, viewport: 'ipad' }), p = t.page; await p.clock.setFixedTime(new Date('2026-06-11T10:00:00'));
