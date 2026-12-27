@@ -9,7 +9,7 @@
 .as-ok{color:var(--ok)} .as-ok .ic{vertical-align:-3px}
 .as-t{list-style:none;margin:10px 0;padding:0;display:grid}
 .as-t li{display:flex;justify-content:space-between;gap:14px;padding:7px 0;border-top:1px solid var(--line)} .as-t li:last-child{border-bottom:1px solid var(--line)}
-.as-t li>span{min-width:0} .as-t li>b{text-align:right;font-weight:620;font-variant-numeric:tabular-nums} .as-t small{display:block;color:var(--muted)}
+.as-t li>span{min-width:0} .as-t li>b{max-width:68%;overflow-wrap:break-word;text-align:right;font-weight:620;font-variant-numeric:tabular-nums} .as-t small{display:block;color:var(--muted)}
 .as-t s{color:var(--muted);font-weight:450;margin-right:6px}
 .as-o{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .as-o :is(.btn,.chip){min-height:44px;white-space:normal;text-align:left} .as-o .btn{background:var(--surface);display:inline-block} .as-o .btn.primary{background:var(--primary);color:var(--on-primary)} .as-o .btn.danger{background:#b3382f;color:#fff} .as-o .btn.wa{background:#e2f5e9} [data-theme=dark] .as-o .btn.wa{background:#17382a} .as-o .btn.ghost{background:transparent}
