@@ -729,7 +729,18 @@ const DB = {
     Cloud.gravar(c, id, null);
     Ativ.exclusao(c);
   },
-  photosOf(pid) { return this.req(this.db.transaction('photos').objectStore('photos').index('pacienteId').getAll(pid)); },
+  /* Fotos de um paciente. O Safari do iPad às vezes recusa ler por índice ou cursor ("Unable to open cursor"): aí procura uma a uma.
+     Não usar openCursor nem openKeyCursor em lugar nenhum do app (test/ipad-leitura.js confere). */
+  async photosOf(pid) {
+    try { return await this.req(this.db.transaction('photos').objectStore('photos').index('pacienteId').getAll(pid)); } catch (e) { console.warn('fotos sem índice', e?.message); }
+    const ids = [...await this.donosFotos()].filter(([, d]) => d === pid).map(([id]) => id), s = this.db.transaction('photos').objectStore('photos'); return (await Promise.all(ids.map(id => this.req(s.get(id))))).filter(f => f && f.pacienteId === pid);
+  },
+  // de quem é cada foto, sem carregar as imagens: usa o resumo da sincronização e só abre as fotos que ainda não têm resumo ou mudaram depois
+  async donosFotos() {
+    const tx = this.db.transaction(['photos', 'sombra', 'outbox']), r = IDBKeyRange.bound('photos|', 'photos|\uffff'), [ids, sb, fila] = await Promise.all([this.req(tx.objectStore('photos').getAllKeys()), this.req(tx.objectStore('sombra').getAll(r)), this.req(tx.objectStore('outbox').getAllKeys(r))]);
+    const sei = new Map(sb.filter(x => x.data?.pacienteId).map(x => [x.id.slice(7), x.data.pacienteId])), muda = new Set(fila.map(k => k.slice(7))), out = new Map();
+    for (const id of ids) { if (sei.has(id) && !muda.has(id)) out.set(id, sei.get(id)); else { const f = await this.req(this.db.transaction('photos').objectStore('photos').get(id)); if (f?.pacienteId) out.set(id, f.pacienteId); } } return out;
+  },
   allPhotos() { return this.req(this.db.transaction('photos').objectStore('photos').getAll()); },
   async exportAll() { const out = { app: 'Clinica Studio', versao: 1, exportadoEm: new Date().toISOString(), dados: {} }; for (const c of COLS) out.dados[c] = await this.req(this.db.transaction(c).objectStore(c).getAll()); return out; },
   // troca todos os dados de uma vez: ou entra tudo, ou nada muda
