@@ -34,7 +34,7 @@ const Voz = {
   // voltou a ouvir com um pedido esperando: repete a pergunta antes, ou larga o pedido se já passou tempo. Um "tá bom" solto não pode gravar coisa esquecida
   retoma() {
     const e = Ass.esp; if (!e) return this.ouve(); if (Date.now() - Ass.espEm > this.LIMITE) { Ass.esp = null; const t = 'Deixei o pedido anterior sem fazer. Pode falar.'; Ass.diz(t); return this.diz(t); }
-    if (!e.sim && !e.um) return this.ouve(); Ass.de_novo(e); Ass.perdido = false; this.diz(this.resposta([Ass.log().at(-1)]));
+    if (!e.sim && !e.um) return this.ouve(); Ass.de_novo(e); Ass.perdido = false; this.responde([Ass.log().at(-1)]);
   },
   // o iPhone e o iPad só deixam o app falar depois de um toque: este som vazio, no toque, libera
   solta() { try { const s = window.speechSynthesis; if (!s) return; s.cancel(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; s.speak(u); } catch {} },
@@ -75,18 +75,18 @@ const Voz = {
   },
 
   /* ---------- entender e responder ---------- */
-  limpa: t => t.replace(/^\s*((oi|ol[áa]|ei|ô|oh|ah|é|eh|hum+|então|bom|olha|aí|assistente|por favor|por gentileza)[\s,.]+)+(?=\S+\s+\S)/i, '').replace(/[\s,]*(por favor|por gentileza|tá bom|tá|viu|né)[\s.?!]*$/i, '').trim() || t.trim(),
+  limpa: t => t.replace(/^\s*((oi|ol[áa]|ei|ô|oh|ah|é|eh|hum+|então|bom(?! dia)|olha|aí|assistente|por favor|por gentileza)[\s,.]+)+(?=\S+\s+\S)/i, '').replace(/[\s,]*(por favor|por gentileza|tá bom|tá|viu|né)[\s.?!]*$/i, '').trim() || t.trim(),
   FIM: /^(tchau|ate logo|ate mais|encerra\w*|pode (parar|encerrar|fechar|desligar)( de (ouvir|escutar))?|para de (ouvir|escutar|falar)|desliga\w*|fecha|fechar|(era )?so isso|e so( isso)?|mais nada|nao preciso de mais nada)( (tchau|obrigad[ao]|por hoje|por enquanto|viu|a conversa|o microfone|a voz|assistente|mesmo|por favor))*$/,
   async manda(t) {
     const n = this.n; this.est = 'faz'; this.ouv = t; this.pinta(); t = this.limpa(t); const k = norm(t).replace(/[.,!?]/g, '').trim();
     if (this.FIM.test(k.replace(/^(nao|obrigad[ao]|valeu|ok|certo)[ ,]+/, '')) || /^(obrigad[ao]|valeu) tchau/.test(k)) { const e = Ass.esp; Ass.log().push({ eu: t }); Ass.esp = null; const f = e?.sim ? 'Tudo bem, não mudei nada. Até já!' : 'Até já!'; Ass.diz(f); return this.diz(f, true); }
-    if (/^(repet\w+( isso)?|como( e| foi)?|o que( voce (disse|falou))?|nao (ouvi|entendi)( direito)?|fala de novo)( por favor)?$/.test(k) && this.dito) return this.diz(this.dito);
-    if (this.guarda && /^((sim|pode|agora|entao) )?(pode )?(le|ler|leia|fala|falar|fale|diz|dizer|diga)( (em voz alta|alto|para mim|pra mim|ai|isso))*$/.test(k)) { const g = this.guarda; this.guarda = ''; this.ultimo = Date.now(); return this.diz(g); } this.guarda = '';
+    if (/^(repet\w+( isso)?|como (e|foi)|o que( voce (disse|falou))?|nao (ouvi|entendi)( direito)?|fala de novo)( por favor)?$/.test(k) && this.dito) return this.diz(this.dito);
+    if (this.guarda && /^((sim|agora|entao) )?((pode |quero que )?(le|ler|leia)( (em voz alta|alto|para mim|pra mim|ai|isso))*|(pode )?(fala|falar|fale) em voz alta)$/.test(k)) { const g = this.guarda; this.ultimo = Date.now(); this.diz(g); this.dito = 'Está na tela. Para eu ler de novo, diga: pode ler.'; return; } this.guarda = '';
     const lg = Ass.log(), m = Ass.m; this.pedindo = true; this.link = ''; try { await Ass.recebe(t); } finally { this.pedindo = false; } if (Ass.perdido) { if (++this.estranhas >= this.ESTRANHAS) { this.pausa('Parei de ouvir. Toque para falar'); return; } } else if (!Ass.neutro) { this.estranhas = 0; this.ultimo = Date.now(); }
     if (this.link) { const l = this.link; this.link = ''; lg.pop(); Ass.diz('A mensagem está pronta. Toque no botão para abrir o WhatsApp.', [{ l: 'Abrir WhatsApp', c: 'wa', f: () => { window.open(l, '_blank'); Ass.diz('Abri o WhatsApp. Falta você tocar em enviar.'); } }]); } // o aparelho só abre outro app com um toque
     if (n !== this.n) return; const i = lg.findLastIndex(x => x.eu), r = lg.slice(i + 1); if (!m.isConnected || !this.on) return; if (Ass.neutro && !/^(oi|ola|bom|boa|muito|obrigad|valeu)/.test(k)) { lg.splice(i); Ass.pinta(); return this.ouve(); } this.responde(r); // "ok", "certo" soltos: nem responde
   },
-  responde(r) { const x = this.resposta(r); this.guarda = Ass.sig ? x : ''; Ass.sig = false; this.diz(this.guarda ? 'Está na tela. Para eu ler em voz alta, diga: pode ler.' : x); },
+  responde(r) { const x = this.resposta(r); const sg = Ass.sig; this.guarda = sg ? x : ''; Ass.sig = false; this.diz(!this.guarda ? x : typeof sg === 'string' ? sg : 'Está na tela. Para eu ler em voz alta, diga: pode ler.'); },
   resposta(r) {
     const u = r.at(-1); if (!u) return 'Pronto.'; const e = Ass.esp, x = r.map(y => this.texto(y.h)).join(' '), ops = (u.ops || []).filter(o => !o.ex);
     if (u.ops?.length && u.ops.every(o => o.ex)) return /^Ol/.test(x) ? 'Oi! Pode falar o que você precisa.' : 'Não entendi. Pode falar de outro jeito?'; if (/^Posso fazer isto/.test(x)) return 'Eu mudo preços, marco e remarco consultas, cadastro pacientes, lanço pagamentos e gastos, dou baixa no estoque e anoto tarefas. Os exemplos estão na tela.';
@@ -97,7 +97,7 @@ const Voz = {
   texto(h) {
     const d = new DOMParser().parseFromString(`<div>${h}</div>`, 'text/html').body; d.querySelectorAll('svg,.sg').forEach(x => x.remove()); d.querySelectorAll('small').forEach(x => x.textContent.trim() || x.remove());
     d.querySelectorAll('s').forEach(s => { s.textContent = `de ${s.textContent} para `; }); d.querySelectorAll('ul').forEach(u => { const l = [...u.children]; if (l.length > 6) { l.slice(5).forEach(x => x.remove()); u.insertAdjacentHTML('beforeend', `<li>E mais ${l.length - 5} na tela</li>`); } });
-    d.querySelectorAll('li').forEach(x => { const a = x.querySelector('span'), b = x.querySelector('b'); if (a && b) { a.querySelectorAll('small').forEach(s => s.prepend(', ')); a.append(b.textContent.trim() ? ': ' : ''); } x.append('. '); }); d.querySelectorAll('br,p').forEach(x => x.after('. ')); d.querySelectorAll('ul').forEach(x => x.before(' '));
+    d.querySelectorAll('li').forEach(x => { const a = x.querySelector('span'), b = x.querySelector('b'); if (a && b) { a.querySelectorAll('small').forEach(s => s.prepend(', ')); a.append(b.textContent.trim() ? ': ' : ''); } x.append('. '); }); d.querySelectorAll('div div').forEach(x => x.before('. ')); d.querySelectorAll('br,p').forEach(x => x.after('. ')); d.querySelectorAll('ul').forEach(x => x.before(' '));
     return this.falado(d.textContent.replace('Orçamentos e horários já marcados não mudam.', ''));
   },
   falado(t) {
