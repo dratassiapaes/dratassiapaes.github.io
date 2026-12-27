@@ -111,6 +111,7 @@ const ICONS = {
   som: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>',
   mudo: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5"/>',
   teclado: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
+  ia: '<path fill="currentColor" stroke="none" d="M10 4.2c.5 0 .8.3.9.8.8 3.9 2.2 5.3 6.1 6.1.5.1.8.4.8.9s-.3.8-.8.9c-3.9.8-5.3 2.2-6.1 6.1-.1.5-.4.8-.9.8s-.8-.3-.9-.8C8.300 15.100 6.900 13.700 3 12.900c-.5-.1-.8-.4-.8-.9s.3-.8.8-.9c3.900-.8 5.300-2.200 6.100-6.100.1-.5.4-.8.9-.8z"/><path fill="currentColor" stroke="none" d="M18.700 2c.3 0 .5.2.6.5.3 1.300.9 1.900 2.200 2.200.3.1.5.3.5.6s-.2.5-.5.6c-1.300.3-1.900.9-2.200 2.200-.1.3-.3.5-.6.5s-.5-.2-.6-.5c-.3-1.300-.9-1.900-2.200-2.200-.3-.1-.5-.3-.5-.6s.2-.5.5-.6c1.300-.3 1.900-.9 2.200-2.200.1-.3.3-.5.6-.5z"/><circle cx="19" cy="19.300" r="1.500" fill="currentColor" stroke="none"/>',
   assist: '<path d="M4 5.5h16v11H11l-4.5 3.5V16.5H4z"/><path d="M12 8l.9 2.1L15 11l-2.1.9L12 14l-.9-2.1L9 11l2.1-.9z"/>',
   sparkles: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
   heart: '<path d="M12 20s-7.5-4.6-9.3-9.2C1.4 7.4 3.6 4 7 4c2 0 3.5 1.1 5 3 1.5-1.9 3-3 5-3 3.4 0 5.6 3.4 4.3 6.8C19.5 15.4 12 20 12 20z"/>',
@@ -168,12 +169,15 @@ const DB = {
       r.onsuccess = () => {
         this.db = r.result; res();
         this.db.onversionchange = () => { this.db.close(); location.reload(); }; // outra aba abriu uma versão mais nova
-        this.db.onclose = () => { this.open().catch(() => {}); }; // o iPad às vezes derruba o banco em segundo plano
+        this.db.onclose = () => { this.reabre(); }; // o iPad às vezes derruba o banco em segundo plano
       };
       // app antigo em cache com banco mais novo: abre na versão que existir
       r.onerror = () => r.error?.name === 'VersionError' && versao ? this.open(null).then(res, rej) : rej(r.error);
     });
   },
+  // a ligação com o banco do aparelho caiu (comum no iPad ao voltar de outro app): abre outra, sem recarregar a tela
+  caiu: e => /InvalidStateError|UnknownError/.test(e?.name || '') || /indexed ?database|indexeddb|database connection|connection is clos/i.test(e?.message || ''),
+  reabre() { return this._reabre ||= this.open().then(() => true, () => false).finally(() => { this._reabre = null; }); },
   req(r) { return new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
   done(tx) { return new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); }); },
   async loadAll() { for (const c of COLS) this.cache[c] = LAZY.includes(c) ? [] : await this.req(this.db.transaction(c).objectStore(c).getAll()); this.cache.products.forEach(p => Lote.inicia(p)); },

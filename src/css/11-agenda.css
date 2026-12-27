@@ -159,10 +159,10 @@
 .agx-rasc{align-items:center;flex-wrap:wrap} .agx-rasc .grow{flex:1 1 220px} .agx-rasc .btn{min-height:44px}
 [data-semlote]{flex-wrap:wrap;align-items:center} [data-semlote] .grow{flex:1 1 220px} [data-semlote] .btn{min-height:44px}
 
-.agx-snack{position:fixed;left:calc(50% + var(--sidebar)/2);max-width:calc(100vw - var(--sidebar) - 24px);bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:260;background:#3a2f27;color:#fff;border-radius:14px;padding:6px 8px 6px 18px;display:flex;align-items:center;gap:4px;box-shadow:0 10px 30px rgba(0,0,0,.3);max-width:calc(100vw - 20px);width:max-content;animation:pop .18s}
+.agx-snack{position:fixed;left:calc(50% + var(--sidebar)/2);max-width:calc(100vw - var(--sidebar) - 24px);bottom:calc(22px + var(--barra) + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:260;background:#3a2f27;color:#fff;border-radius:14px;padding:6px 8px 6px 18px;display:flex;align-items:center;gap:4px;box-shadow:0 10px 30px rgba(0,0,0,.3);max-width:calc(100vw - 20px);width:max-content;animation:pop .18s}
 .agx-snack span{margin-right:8px;font-weight:550}
 .agx-snack button{border:0;background:none;color:#f4d19c;font-weight:700;min-height:44px;padding:0 12px;cursor:pointer;white-space:nowrap}
-@media (max-width:900px){ .agx-snack{bottom:calc(84px + env(safe-area-inset-bottom))} }
+
 body:has(#modals .overlay) .agx-snack{bottom:auto;top:calc(12px + env(safe-area-inset-top))} /* com janela aberta, não cobre os botões do rodapé */
 @media print{ .agx-snack{display:none!important} }
 

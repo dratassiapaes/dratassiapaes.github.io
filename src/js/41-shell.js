@@ -23,12 +23,11 @@ function buildShell() {
     ${Perfil.podeTela('config') ? `<div class="nav nav-fix"><a href="#/config" data-nav="config">${icon('settings')}<span>Configurações</span></a></div>` : '<div class="nav-fix"></div>'}<div class="sh-quem"></div><div class="side-foot" data-sync></div></aside>
   <div class="content"><header class="topbar">${c.logo ? `<img class="mlogo" src="${esc(c.logo)}" alt="">` : ''}<h1 id="ptitle"></h1>
     <button class="sh-find" onclick="Busca.abrir()" aria-label="Buscar paciente, tela ou ação">${icon('search', 19)}<span>Buscar paciente, tela ou ação</span><kbd>${mac ? '⌘' : 'Ctrl'} K</kbd></button>
-    <button class="btn sh-ass" onclick="Ass.abrir()" aria-label="Assistente">${icon('assist', 20)}<span>Assistente</span></button>
     <button class="btn sh-new" onclick="App.quickAdd()" aria-label="Novo cadastro">${icon('plus')}<span>Novo</span></button></header>
     <main id="main" tabindex="-1"></main></div>
-  <nav class="bottomnav" aria-label="Menu">${BOTTOM.map(k => { const [, l, ic] = navItens().find(n => n[0] === k); return `<a href="#/${k}" data-nav="${k}">${icon(ic, 23)}<span>${l}</span></a>`; }).join('')}<button onclick="App.moreMenu()" data-nav="_more">${icon('menu', 23)}<span>Mais</span></button></nav>`; Perfil.pintar();
+  <nav class="bottomnav" aria-label="Menu">${BOTTOM.map(k => { const [, l, ic] = navItens().find(n => n[0] === k); return `<a href="#/${k}" data-nav="${k}">${icon(ic, 23)}<span>${l}</span></a>`; }).join('')}<button onclick="App.moreMenu()" data-nav="_more">${icon('menu', 23)}<span>Mais</span></button></nav><button type="button" class="sh-ass" aria-label="Assistente" title="Assistente: toque para abrir, arraste para mudar de lugar">${icon('ia', 30)}</button>`; Perfil.pintar(); Flut.liga();
 }
-App.moreMenu = () => UI.modal({ title: 'Menu', size: 'sm', body: `${Perfil.ativo() ? `<div class="sh-quem" onclick="event.target.closest('button')&&UI.close()">${Perfil.linha()}</div>` : ''}<div class="sheet-menu"><a href="javascript:void 0" onclick="UI.close();Ass.abrir()">${icon('assist')}<span style="flex:1">Assistente</span>${icon('right', 16)}</a>${navGrupos(navItens().filter(n => !BOTTOM.includes(n[0])), ([k, l, ic]) => `<a href="#/${k}" onclick="UI.close()">${icon(ic)}<span style="flex:1">${l}</span>${navBadge(k)}${icon('right', 16)}</a>`, 'grp')}</div><div class="small muted mt" data-sync></div>`, onOpen: () => Cloud.setStatus() });
+App.moreMenu = () => UI.modal({ title: 'Menu', size: 'sm', body: `${Perfil.ativo() ? `<div class="sh-quem" onclick="event.target.closest('button')&&UI.close()">${Perfil.linha()}</div>` : ''}<div class="sheet-menu"><a href="javascript:void 0" onclick="UI.close();Ass.abrir()">${icon('ia')}<span style="flex:1">Assistente</span>${icon('right', 16)}</a>${navGrupos(navItens().filter(n => !BOTTOM.includes(n[0])), ([k, l, ic]) => `<a href="#/${k}" onclick="UI.close()">${icon(ic)}<span style="flex:1">${l}</span>${navBadge(k)}${icon('right', 16)}</a>`, 'grp')}</div><div class="small muted mt" data-sync></div>`, onOpen: () => Cloud.setStatus() });
 
 /* ---------- ações rápidas: usadas no botão Novo e na busca. O 5º item é a área que a recepção precisa ter liberada ---------- */
 const ACOES = [
@@ -199,11 +198,13 @@ function abasMostra() { $$('#main .tabs').forEach(t => { const on = $('a.on', t)
 document.addEventListener('scroll', e => { if (e.target?.classList?.contains('tabs')) abasBorda(); }, { capture: true, passive: true });
 addEventListener('resize', abasBorda);
 /* ---------- avisos: ficam embaixo, sem cobrir título, abas, menu nem os botões da janela aberta ---------- */
+const menuEmbaixo = () => { const n = $('.bottomnav'); return !!n && n.offsetWidth > n.offsetHeight; };
+const barraAlt = () => { const n = $('.bottomnav'), v = $('#cfg-nova'), q = v?.offsetHeight ? innerHeight - v.offsetTop : 0; return q || (n && n.offsetWidth > n.offsetHeight ? n.offsetHeight : 0); }; // quanto da tela está ocupado embaixo: menu do celular e barra de atualização
 function posAvisos() {
   const t = $('#toasts'); if (!t.firstChild) return; const H = innerHeight, topo = e => { const q = e?.getBoundingClientRect(); return q?.height && q.top < H && q.bottom > 0 ? q.top : H; };
   const m = $('#modals .overlay:last-child > *'); let b = 18;
   if (m) { const f = $('.modal-f', m); const q = m.getBoundingClientRect(), h = t.offsetHeight; if (H - q.bottom < h + 28) b = q.top > h + 28 ? H - q.top + 10 : f ? H - topo(f) + 10 : 18; }
-  else b = Math.max(18, ...$$('.bottomnav,.cfg-aviso,.agx-snack,#odoLupa > *,.pe-pad,.viewer .vt:last-child,.ft-pe').map(e => H - topo(e) + 10));
+  else b = Math.max(18, ...$$((menuEmbaixo() ? '.bottomnav,' : '') + '#cfg-nova,.cfg-aviso,.agx-snack,#odoLupa > *,.pe-pad,.viewer .vt:last-child,.ft-pe').map(e => H - topo(e) + 10));
   t.style.setProperty('--av', Math.round(Math.min(b, H - t.offsetHeight - 14)) + 'px');
 }
 [$('#toasts'), $('#modals')].forEach(e => new MutationObserver(() => { posAvisos(); setTimeout(posAvisos, 320); }).observe(e, { childList: true }));

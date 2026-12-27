@@ -17,9 +17,17 @@
 .as-f{flex-shrink:0;display:flex;gap:8px;padding:10px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--surface)}
 .as-f input{flex:1;min-width:0;min-height:48px;font-size:16px;border-radius:24px;padding:0 18px} .as-f .btn{min-width:48px;min-height:48px;border-radius:50%}
 .teclado .as-f{padding-bottom:10px}
-.sh-ass{min-height:44px}
-@media (max-width:700px){ .modal.ass{height:92dvh} .as-l{padding:14px 14px 6px} .sh-ass span{display:none} .sh-ass{min-width:44px;padding:8px} .teclado .modal.ass{height:100%} }
-@media (max-width:400px){ .topbar:has(.sh-volta) .sh-ass{display:none} }
+/* ícone flutuante (43b-flutuante.js): discreto até ser tocado; fica abaixo dos teclados e avisos da tela e acima do conteúdo */
+.sh-ass{--t:54px;position:fixed;z-index:11;width:var(--t);height:var(--t);padding:0;border:0;border-radius:50%;display:grid;place-items:center;color:#fff;background:linear-gradient(140deg,#c4638c 0%,#a1426a 48%,#6f4a86 100%);box-shadow:0 0 0 2px rgba(255,255,255,.75),0 8px 22px rgba(94,36,58,.32);opacity:.5;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;transition:opacity .25s,transform .15s,left .22s,top .22s;scroll-margin:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.sh-ass .ic{width:56%;height:56%;pointer-events:none}
+.sh-ass.viva,.sh-ass:focus-visible,.sh-ass:active{opacity:1} @media (hover:hover){ .sh-ass:hover{opacity:1} }
+.sh-ass.leva{opacity:1;cursor:grabbing;transform:scale(1.1);transition:opacity .15s,transform .15s}
+[data-theme=dark] .sh-ass{box-shadow:0 0 0 2px rgba(255,235,241,.35),0 8px 22px rgba(0,0,0,.5)}
+.teclado .sh-ass{visibility:hidden}
+@media (min-width:701px) and (min-height:501px) and (any-pointer:coarse){ .sh-ass{--t:64px} }
+@media (max-width:359px),(max-height:500px){ .sh-ass{--t:50px} }
+@media print{ .sh-ass{display:none} }
+@media (max-width:700px){ .modal.ass{height:92dvh} .as-l{padding:14px 14px 6px} .teclado .modal.ass{height:100%} }
 /* conversa por voz (44-voz.js) */
 .as-f[hidden],.as-v[hidden]{display:none}
 .as-f:has(input:not(:placeholder-shown)) .as-fala,.as-f:has(.as-fala):has(input:placeholder-shown) .as-env{display:none}

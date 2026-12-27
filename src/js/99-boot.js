@@ -17,12 +17,19 @@ const Atualizador = {
       const segue = w => w?.addEventListener('statechange', () => { if (w.state === 'installed') avisa(); });
       avisa(); segue(this.reg.installing); this.reg.addEventListener('updatefound', () => segue(this.reg.installing));
       const ver = () => { if (navigator.onLine) this.reg.update().catch(() => {}); };
-      setInterval(ver, 3600e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) ver(); });
+      setInterval(ver, 600e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) ver(); });
     } catch {}
   },
+  // barra destacada embaixo: aparece em todo aparelho que está com a versão anterior aberta e só sai depois de atualizar
+  barra() {
+    let el = $('#cfg-nova'); if (!el) { if (!Cloud.temNova) return; el = document.createElement('div'); el.id = 'cfg-nova'; el.setAttribute('role', 'status'); document.body.appendChild(el); if (window.ResizeObserver) new ResizeObserver(() => this.mede()).observe(el); }
+    const h = !Cloud.temNova ? '' : `${icon('refresh', 24)}<span><b>Nova versão pronta</b><small>Leva alguns segundos. Seus dados continuam como estão.</small></span><button type="button" class="btn" onclick="Atualizador.aplicar()" ${this._quer ? 'disabled' : ''}>${this._quer ? 'Atualizando…' : 'Atualizar o sistema agora'}</button>`;
+    if (el._h !== h) { el._h = h; el.innerHTML = h; this.mede(); }
+  },
+  mede() { const el = $('#cfg-nova'), pe = el && parseFloat(getComputedStyle(el).paddingBottom) - 8 || 0; document.documentElement.style.setProperty('--nova', (el?.offsetHeight ? Math.round(el.offsetHeight - Math.max(0, pe)) : 0) + 'px'); Flut.poe(); },
   aplicar() {
     if (Cloud.ocupado()) return UI.toast('Salve ou feche o que está aberto antes de atualizar.', 'err');
-    this._quer = true; this.reg?.waiting?.postMessage('atualizar'); setTimeout(() => location.reload(), 2500);
+    this._quer = true; this.barra(); this.reg?.waiting?.postMessage('atualizar'); setTimeout(() => location.reload(), 2500);
   },
 };
 /* ======================= Inicialização ======================= */

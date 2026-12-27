@@ -1,7 +1,7 @@
 /* ===== Casca do app: navegação, topo, janelas, busca (Helena) ===== */
 #app{display:flex;min-height:100vh;min-height:100dvh}
 .content{flex:1;margin-left:var(--sidebar);min-width:0;display:flex;flex-direction:column}
-main{padding:10px 28px calc(48px + env(safe-area-inset-bottom));flex:1;width:100%;max-width:1480px;margin:0 auto;min-width:0}
+main{padding:10px 28px calc(84px + var(--barra) + env(safe-area-inset-bottom));flex:1;width:100%;max-width:1480px;margin:0 auto;min-width:0}
 
 /* Navegação lateral */
 .sidebar{width:var(--sidebar);background:var(--espresso);color:var(--on-espresso);position:fixed;top:0;bottom:0;left:0;display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top)) 12px calc(8px + env(safe-area-inset-bottom));z-index:20}
@@ -57,9 +57,11 @@ main{padding:10px 28px calc(48px + env(safe-area-inset-bottom));flex:1;width:100
 @media (hover:none){ .sh-find kbd{display:none} }
 
 .bottomnav{display:none}
+/* --bn: altura do menu de baixo do celular (0 quando fica do lado); --nova: altura da barra de atualização, quando há. Quem gruda embaixo soma --barra */
+:root{--bn:0px;--nova:0px;--barra:calc(var(--bn) + var(--nova));--bn-alt:56px;--bn-ic:25px;--bn-txt:12px}
 
 /* iPad em pé: trilho compacto */
-@media (max-width:1000px) and (min-width:701px){
+@media (max-width:1000px) and (min-width:701px) and (min-height:501px){
   :root{--sidebar:98px}
   .sidebar{padding-left:6px;padding-right:6px}
   .sidebar .brand-full,.sidebar .brand{display:none}
@@ -86,19 +88,65 @@ main{padding:10px 28px calc(48px + env(safe-area-inset-bottom));flex:1;width:100
   .sh-find{width:44px;padding:0;justify-content:center;color:var(--text)}
   .sh-find span,.sh-find kbd{display:none}
   .sh-new span{display:none} .sh-new{min-width:44px;padding:8px}
-  main{padding:6px 14px calc(96px + env(safe-area-inset-bottom))}
-  .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line);padding:5px 4px calc(5px + env(safe-area-inset-bottom))}
-  .bottomnav a,.bottomnav button{flex:1;min-width:0;min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:500;color:var(--muted);text-decoration:none;padding:4px 0;border:0;background:none;cursor:pointer}
-  .bottomnav .on{color:var(--primary);font-weight:650}
+  main{padding:6px 14px calc(var(--barra) + 80px + env(safe-area-inset-bottom))}
   .card{padding:16px}
 }
 @media (max-width:560px){ .hide-sm{display:none!important} }
 
-/* iPhone deitado: o topo rola junto e o trilho fica só com o essencial */
-@media (max-height:500px) and (min-width:641px){
-  .topbar:not(:has(.pac-id)){position:static;padding-top:calc(6px + env(safe-area-inset-top));padding-bottom:6px}
-  .sidebar .mark{display:none} .side-foot,.side-foot *{font-size:0}
+/* ===== Tamanho dos botões do menu em cada aparelho =====
+   celular em pé: barra embaixo | celular deitado: a mesma barra, do lado | tablet em pé: trilho largo | tablet deitado: menu com botões altos | computador: compacto */
+.bottomnav a,.bottomnav button{flex:1;min-width:0;min-height:var(--bn-alt);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:var(--bn-txt);line-height:1.2;font-weight:550;color:var(--muted);text-decoration:none;padding:3px 0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.bottomnav .ic{width:var(--bn-ic);height:var(--bn-ic);box-sizing:content-box;padding:2px 14px;border-radius:99px}
+.bottomnav .on{color:var(--primary-d);font-weight:650} .bottomnav .on .ic{background:var(--primary-l);color:var(--primary)}
+.bottomnav :is(a,button):active .ic{background:var(--primary-l)}
+@media (max-width:700px){
+  :root{--bn:calc(var(--bn-alt) + 9px)}
+  .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line);padding:4px max(4px,calc((100vw - 620px)/2)) calc(4px + env(safe-area-inset-bottom))}
 }
+@media (max-width:359px){ :root{--bn-alt:52px;--bn-ic:23px;--bn-txt:11px} .bottomnav .ic{padding-inline:10px} }
+/* tablet dividindo a tela, tablet pequeno e celular dobrável aberto */
+@media (min-width:480px) and (max-width:700px) and (min-height:501px){ :root{--bn-alt:66px;--bn-ic:28px;--bn-txt:13.5px} .bottomnav .ic{padding-inline:20px} }
+/* tablet (tela de toque) em pé: trilho */
+@media (min-width:701px) and (max-width:1000px) and (min-height:501px) and (any-pointer:coarse){
+  :root{--sidebar:clamp(106px,13.2vw,122px)}
+  .nav:not(.nav-fix) a{flex-basis:clamp(58px,6.3vh,78px);min-height:50px}
+  .nav a{min-height:clamp(58px,6.3vh,72px);gap:4px;font-size:12px} .nav a .ic{width:26px;height:26px}
+  .nav .nb{right:18px} .nav .badge{font-size:12px;min-width:20px}
+  .side-foot{font-size:11.5px}
+}
+@media (min-width:800px) and (max-width:1000px) and (min-height:501px) and (any-pointer:coarse){ .nav a{font-size:12.5px} }
+/* tablet (tela de toque) deitado, e o de 13" em pé: blocos grandes em duas colunas, para o dedo. Não é o menu do computador */
+@media (min-width:1001px) and (min-height:501px) and (any-pointer:coarse){
+  .nav:not(.nav-fix){display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(58px,clamp(74px,11vh,108px));gap:6px;align-content:start;padding-block:3px 6px}
+  .nav-g{display:none}
+  .nav:not(.nav-fix) a{flex-direction:column;justify-content:center;gap:5px;min-height:0;padding:6px 2px;border-radius:18px;font-size:13.5px;line-height:1.15;text-align:center;letter-spacing:-.01em;background:rgba(255,255,255,.5)}
+  .nav:not(.nav-fix) a .ic{width:28px;height:28px} .nav:not(.nav-fix) a.on{background:#fff;box-shadow:0 0 0 2px var(--primary),0 4px 14px rgba(168,72,107,.18)}
+  [data-theme=dark] .nav:not(.nav-fix) a{background:rgba(255,235,241,.05)} [data-theme=dark] .nav:not(.nav-fix) a.on{background:#4a2b36;box-shadow:0 0 0 2px var(--primary)}
+  .nav:not(.nav-fix) .nb{position:absolute;top:6px;right:14px;margin:0} .nav .badge{font-size:12.5px;min-width:22px}
+  .nav-fix a{min-height:54px;font-size:15.5px;gap:14px} .nav-fix a .ic{width:25px;height:25px} .side-foot button{min-height:40px}
+}
+@media (min-width:1001px) and (min-height:900px) and (any-pointer:coarse){ .nav:not(.nav-fix) a{font-size:14.5px;gap:7px} .nav:not(.nav-fix) a .ic{width:32px;height:32px} .nav-fix a{min-height:60px;font-size:17px} }
+@media (min-width:1001px) and (min-height:501px) and (max-height:680px) and (any-pointer:coarse){ .sidebar :is(.brand-full,.brand){display:none} }
+/* topo, abas, botões e campos acompanham: no tablet, alvos maiores para o dedo, em pé e deitado */
+@media (min-width:701px) and (min-height:501px) and (any-pointer:coarse){
+  .topbar .btn,.sh-find{min-height:50px;font-size:16px} .topbar .btn.icon{min-width:50px}
+  .btn{min-height:48px} .btn.icon{min-width:48px} .btn.sm{min-height:44px;font-size:14.5px} .btn.sm.icon{min-width:44px}
+  :is(.tabs,.op-tabs,.pac-tabs,.pac-subs,.crm-filas,.cfg-nav) a{min-height:52px;font-size:15.5px}
+  .pac-chip:is(button,a),#ptitle .pac-chip:is(button,a){min-height:42px}
+  .seg button{min-height:46px} .chip:is(button,a,label){min-height:44px}
+  input:where(:not([type=checkbox],[type=radio],[type=color],[type=range])),select{min-height:48px}
+}
+/* celular deitado: a barra passa para o lado e o topo rola junto */
+@media (max-height:500px) and (min-width:560px){
+  :root{--bn:0px;--sidebar:calc(76px + env(safe-area-inset-left));--bn-alt:44px;--bn-ic:23px;--bn-txt:11.5px}
+  .sidebar{display:none}
+  .bottomnav{display:flex;flex-direction:column;justify-content:center;position:fixed;top:0;bottom:0;left:0;right:auto;width:var(--sidebar);z-index:20;background:var(--surface);border:0;border-right:1px solid var(--line);padding:calc(4px + env(safe-area-inset-top)) 2px calc(4px + env(safe-area-inset-bottom)) calc(2px + env(safe-area-inset-left))}
+  .bottomnav a,.bottomnav button{flex:0 1 72px;width:100%} .bottomnav .ic{padding:2px 12px}
+  .topbar,main{padding-right:max(14px,env(safe-area-inset-right))} main{padding-bottom:calc(76px + var(--barra) + env(safe-area-inset-bottom))}
+}
+@media (max-height:500px) and (min-width:641px){ .topbar:not(:has(.pac-id)){position:static;padding-top:calc(6px + env(safe-area-inset-top));padding-bottom:6px} }
+/* janela estreita no computador: o trilho cabe sem rolar */
+@media (min-width:701px) and (max-width:1000px) and (min-height:501px) and (max-height:820px) and (not (any-pointer:coarse)){ .sidebar .mark img{height:32px} .nav:not(.nav-fix) a{min-height:38px} .nav a{gap:1px;padding-block:3px} .nav-fix a{min-height:44px} .nav-g{margin-block:3px} }
 /* Janelas */
 .overlay{position:fixed;inset:0;background:rgba(35,24,15,.5);z-index:100;display:flex;align-items:center;justify-content:center;padding:20px;animation:fade .15s}
 .modal{background:var(--surface);border-radius:22px;width:100%;max-width:640px;max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);display:flex;flex-direction:column;box-shadow:var(--shadow-lg);animation:pop .2s cubic-bezier(.2,.8,.3,1);overflow:hidden}

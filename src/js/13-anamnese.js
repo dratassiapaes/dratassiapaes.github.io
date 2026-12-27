@@ -110,13 +110,13 @@ const Anam = {
     this.st = { pid, paciente, doPac, priv, i: 0, r: clone(base.r || {}), meds: clone(ras ? base.meds || [] : priv ? [] : this.meds(p.anamnese)), obs: base.obs || '', rasc: ras?.em || '', sig: '', aviso: '', insistiu: -1, mudou: false,
       base: ras ? ras.base ?? (ras.em < agora ? '?' : agora) : agora, toc: { ...(ras?.toc || {}) }, ant: ras?.ant || (branco && rp && !rp.priv ? { data: Tranca.dia(rp.em), r: rp.r, meds: rp.meds } : null), ini: doPac && ras && ras === rp ? { data: Tranca.dia(rp.em), r: clone(rp.r || {}), meds: clone(rp.meds || []) } : null };
     this.el = document.createElement('div'); this.el.className = 'an-tela'; this.el.setAttribute('role', 'dialog'); this.el.setAttribute('aria-label', 'Anamnese'); document.body.appendChild(this.el);
-    limpaPapel(); ['#app', '#modals', '#cfg-avisos'].forEach(s => { const e = $(s); if (e) e.inert = true; }); // o que está atrás não recebe toque nem teclado
+    limpaPapel(); ['#app', '#modals', '#cfg-avisos', '#cfg-nova'].forEach(s => { const e = $(s); if (e) e.inert = true; }); // o que está atrás não recebe toque nem teclado
     this._tecla = e => { if (e.key === 'Escape' || ((e.metaKey || e.ctrlKey) && !/^[acvxz]$/i.test(e.key))) { e.stopImmediatePropagation(); e.preventDefault(); } };
     window.addEventListener('keydown', this._tecla, true);
     this.el.addEventListener('click', e => this.clique(e)); this.el.addEventListener('input', e => this.digita(e)); this.el.addEventListener('submit', e => { e.preventDefault(); this.tentarSair(); });
     paciente ? this.boasVindas() : this.draw();
   },
-  fechar() { clearTimeout(this._rt); clearInterval(this._esp); if (this.el) { this.el.remove(); this.el = null; } window.removeEventListener('keydown', this._tecla, true); ['#app', '#modals', '#cfg-avisos'].forEach(s => { const e = $(s); if (e) e.inert = false; }); },
+  fechar() { clearTimeout(this._rt); clearInterval(this._esp); if (this.el) { this.el.remove(); this.el = null; } window.removeEventListener('keydown', this._tecla, true); ['#app', '#modals', '#cfg-avisos', '#cfg-nova'].forEach(s => { const e = $(s); if (e) e.inert = false; }); },
   entregar(pid) {
     const pin = !!S().pin, p = pac(pid);
     UI.modal({ title: 'Entregar o aparelho ao paciente', size: 'sm', body: `<p style="margin-top:0"><b>${esc(p.nome)}</b> vai ver somente as perguntas da anamnese, em tela cheia. Agenda, fichas e valores ficam escondidos.</p>

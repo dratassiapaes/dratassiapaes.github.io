@@ -43,7 +43,7 @@ Pages.agenda = {
   },
   after() {
     const w = $('#agWrap'); if (!w) return;
-    const baixo = innerWidth <= 900 ? 84 : 16;
+    const baixo = barraAlt() ? barraAlt() + 22 : innerWidth <= 900 && innerHeight > 500 ? 84 : 16;
     w.style.maxHeight = Math.max(380, innerHeight - (w.getBoundingClientRect().top + scrollY) - baixo) + 'px';
     const chave = state.agView + (state.agView === 'dia' ? state.agDate : Agenda.weekDays(state.agDate)[0]);
     if (Agenda._chave === chave && !Agenda._ir) { w.scrollTop = Agenda._top || 0; w.scrollLeft = Agenda._left || 0; }
