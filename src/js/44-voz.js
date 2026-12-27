@@ -29,7 +29,12 @@ const Voz = {
   log1() { const l = Ass.log(); if (l.at(-1)?.eu === 'Começar') l.splice(-2); },
   liga() {
     this.on = true; this.toquei(); this.vazias = this.estranhas = 0; this.p('usa', 1); this.n++; document.activeElement?.blur?.(); this.solta(); Ass.pinta();
-    const u = Ass.esp ? '' : Ass.log().length > 1 ? 'Pode falar.' : this.falado(`Oi, ${Perfil.curto()}. Pode falar.`); u ? this.diz(u) : this.ouve();
+    if (Ass.esp) return this.retoma(); const u = Ass.log().length > 1 ? 'Pode falar.' : this.falado(`Oi, ${Perfil.curto()}. Pode falar.`); this.diz(u);
+  },
+  // voltou a ouvir com um pedido esperando: repete a pergunta antes, ou larga o pedido se já passou tempo. Um "tá bom" solto não pode gravar coisa esquecida
+  retoma() {
+    const e = Ass.esp; if (!e) return this.ouve(); if (Date.now() - Ass.espEm > this.LIMITE) { Ass.esp = null; const t = 'Deixei o pedido anterior sem fazer. Pode falar.'; Ass.diz(t); return this.diz(t); }
+    if (!e.sim && !e.um) return this.ouve(); Ass.de_novo(e); Ass.perdido = false; this.diz(this.resposta([Ass.log().at(-1)]));
   },
   // o iPhone e o iPad só deixam o app falar depois de um toque: este som vazio, no toque, libera
   solta() { try { const s = window.speechSynthesis; if (!s) return; s.cancel(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; s.speak(u); } catch {} },
@@ -38,7 +43,7 @@ const Voz = {
   surdo() { const r = this.rec; this.rec = null; clearTimeout(this.tSil); clearTimeout(this.tIni); if (r) { r.onresult = r.onend = r.onerror = r.onstart = r.onaudiostart = null; try { r.abort(); } catch {} } },
   teclado() { this.p('usa', 0); this.para(); $('.as-f input', Ass.m)?.focus(); },
   toquei() { this.toque0 = this.ultimo = Date.now(); },
-  toque() { this.toquei(); if (this.est === 'fala') { this.n++; this.cala(); this.ouve(); } else if (this.est === 'ouve') this.pausa('Toque para falar'); else if (this.est !== 'faz') { this.vazias = this.estranhas = 0; this.falhas = 0; this.solta(); this.ouve(); } },
+  toque() { this.toquei(); if (this.est === 'fala') { this.n++; this.cala(); this.ouve(); } else if (this.est === 'ouve') this.pausa('Toque para falar'); else if (this.est !== 'faz') { this.vazias = this.estranhas = 0; this.falhas = 0; this.solta(); this.retoma(); } },
   pausa(t) { this.n++; this.surdo(); this.cala(); this.est = 'pausa'; this.ouv = t || ''; this.pinta(); },
   vivo(n) { return this.on && n === this.n && Ass.m?.isConnected && !Lock.on; },
 
@@ -70,7 +75,7 @@ const Voz = {
   },
 
   /* ---------- entender e responder ---------- */
-  limpa: t => t.replace(/^\s*((oi|ol[áa]|ei|ô|oh?|ah|é|eh|hum+|então|bom|olha|aí|assistente|por favor|por gentileza)[\s,.]+)+(?=\S+\s+\S)/i, '').replace(/[\s,]*(por favor|por gentileza|tá bom|tá|viu|né)[\s.?!]*$/i, '').trim() || t.trim(),
+  limpa: t => t.replace(/^\s*((oi|ol[áa]|ei|ô|oh|ah|é|eh|hum+|então|bom|olha|aí|assistente|por favor|por gentileza)[\s,.]+)+(?=\S+\s+\S)/i, '').replace(/[\s,]*(por favor|por gentileza|tá bom|tá|viu|né)[\s.?!]*$/i, '').trim() || t.trim(),
   FIM: /^(tchau|ate logo|ate mais|encerra\w*|pode (parar|encerrar|fechar|desligar)( de (ouvir|escutar))?|para de (ouvir|escutar|falar)|desliga\w*|fecha|fechar|(era )?so isso|e so( isso)?|mais nada|nao preciso de mais nada)( (tchau|obrigad[ao]|por hoje|por enquanto|viu|a conversa|o microfone|a voz|assistente|mesmo|por favor))*$/,
   async manda(t) {
     const n = this.n; this.est = 'faz'; this.ouv = t; this.pinta(); t = this.limpa(t); const k = norm(t).replace(/[.,!?]/g, '').trim();

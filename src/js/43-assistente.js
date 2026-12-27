@@ -4,7 +4,7 @@
    tudo o que ele grava pode ser desfeito ali mesmo; nunca apaga paciente nem responde dúvida clínica.
    A conversa fica só na memória, separada por pessoa: some ao fechar o app e não vai para a nuvem. */
 const Ass = {
-  m: null, conv: 0, perdido: false, neutro: false, sig: false, hist: {}, esp: null, ult: {}, fns: {}, k: 0, feitos: [],
+  m: null, conv: 0, espEm: 0, perdido: false, neutro: false, sig: false, hist: {}, esp: null, ult: {}, fns: {}, k: 0, feitos: [],
   EX: {
     dentista: ['Muda o botox do terço superior para 1.400', 'Quem eu atendo amanhã?', 'Horário livre na sexta à tarde', 'Quanto recebi neste mês?', 'Me lembra de ligar para o laboratório amanhã', 'O que está acabando no estoque?'],
     recepcao: ['Quem vem amanhã?', 'Horário livre na sexta à tarde', 'Quanto custa a limpeza?', 'Me lembra de ligar para o laboratório amanhã'],
@@ -36,16 +36,20 @@ const Ass = {
       this.perdido = this.neutro = this.sig = false; const quer = e?.sim || e?.um, dif = !!e && !this.sim(n, e, txt); let m = n;
       if (e) {
         const s = n.replace(/[ ,]+/g, ' ').trim(); if (this.NAO.test(s)) return this.diz('Tudo bem, não mudei nada.'); if (this.ERRADO.test(s)) return this.diz('Tudo bem, não mudei nada. Diga de novo como deve ser.');
-        if (quer && !dif) return quer();
+        if (quer && !dif) return quer(); const ng = /^(nao|nunca|nem)\b/.test(n); if (quer && /^cancel(a|ar|e)$/.test(s)) return /^cancelar/i.test(e.rot) ? this.de_novo(e) : this.diz('Tudo bem, não mudei nada.');
         // "sim, para 300", "não, terça": tira o começo e vê o que ela corrigiu
         m = n.replace(/^(?:(?:nao|sim|ok|isso|pera|perai|espera|opa|mas|melhor|ou melhor|na verdade|quer dizer|alias|e|certo|ta bom|ta|claro|beleza|o certo e|foi|corrige|troca)(?: |$)[ ,]*)+/, ''); const co = m.replace(/^(?:muda|coloca|poe|foi|era|e)\b ?/, ''); if (e.corr && co && await e.corr(co, txt) !== false) return;
-        if (e.h && !quer && s.split(' ').every(x => this.SIM.includes(x) || this.JUNTO.includes(x) || this.ATO.some(a => a[1].test(x)) || /^(o|a|consulta|horario|agora)$/.test(x))) return this.de_novo(e, 'Qual deles?');
-        if (e.ops) { const i = this.qual(m, e.ops) || this.qual(n, e.ops); if (i) return i.f(); }
+        if (e.h && !quer && s.split(' ').every(x => this.SIM.includes(x) || this.JUNTO.includes(x) || this.ATO.some(a => a[0] !== 'desfazer' && a[1].test(x)) || /^(o|a|consulta|horario|agora)$/.test(x))) return this.de_novo(e, 'Qual deles?');
+        if (e.ops) {
+          // com "não" na frente, o que ela citou é o que NÃO quer: "não dá baixa nela", "não foi no pix"
+          const i = this.qual(m, e.ops) || this.qual(n, e.ops), v = ng && (/^(nao|nunca|nem) (e|foi|era|quero|precisa|pode|vai|\w+[aei]r)\b/.test(n) || this.ATO.some(a => a[1].test(n.split(' ')[1] || '')));
+          if (ng && quer && (i === e.ops.filter(Boolean)[0] || m.split(' ').every(x => /^(o|a|de|da|do|nela|nele|isso|essa|esse|ela|ele|baixa|agora|ainda|mais)$/.test(x) || this.ATO.some(a => a[1].test(x))))) return this.diz('Tudo bem, não mudei nada.'); if (i && v) return this.de_novo(e, quer ? '' : 'Qual, então?'); if (i) return i.f();
+        }
         if (e.campo && await e.campo(txt, n) !== false) return; if (quer && !m) return this.de_novo(e);
       }
-      const lg = this.log(), k = lg.length; if (this.negado(m)) return this.diz('Tudo bem, não mudei nada.'); await this.entende(quer ? this.semInicio(txt) : txt, quer ? m : n);
-      if (e && (quer || e.h) && this.perdido) { lg.splice(k); return /^nao\b/.test(n) && quer ? this.diz('Tudo bem, não mudei nada. Diga de novo como deve ser.') : this.de_novo(e); }
-      if (e?.sim && lg.length > k && this.m) { const u = lg.at(-1); if (!/^<span class="as-ok/.test(u.h)) { u.h = '<small class="muted">Deixei o pedido anterior sem fazer.</small><br>' + u.h; this.pinta(); } }
+      const lg = this.log(), k = lg.length; if (this.negado(n) || this.negado(m)) return this.diz('Tudo bem, não mudei nada.'); await this.entende(quer ? this.semInicio(txt) : txt, quer ? m : n);
+      if (e && (quer && (this.perdido || this.neutro) || e.h && this.perdido)) { this.neutro = false; lg.splice(k); return /^nao\b/.test(n) && quer ? this.diz('Tudo bem, não mudei nada. Diga de novo como deve ser.') : this.de_novo(e); }
+      if (this.esp) this.espEm = Date.now(); if (e?.sim && lg.length > k && this.m) { const u = lg.at(-1); if (!/^<span class="as-ok/.test(u.h)) { u.h = '<small class="muted">Deixei o pedido anterior sem fazer.</small><br>' + u.h; this.pinta(); } }
     });
   },
   // resposta com dado de paciente (telefone, dívida, saúde): por voz, só na tela, a não ser que a pessoa peça para ler
@@ -59,11 +63,14 @@ const Ass = {
   negado: n => /^(eu |por favor )?(nao|nunca) (quero |quero que |precisa |precisamos |e para |e pra |vamos |vai |pode |deixa )?(mais )?(mud|alter|aument|diminu|reajust|cancel|desmarc|remarc|agend|marc[ae]|marque|bloque|lanc|apag|cadastr|exclu|baix|cobr|zer|troc|confirm)\w*/.test(n),
   /* Um "sim" só vale quando a frase INTEIRA é um sim: cada palavra tem de estar na lista, ou ser o verbo do que está esperando ("pode agendar").
      Qualquer palavra de fora ("ok, quem vem amanhã", "isso foi ontem") não confirma nada. Não trocar por "começa com sim". */
-  SIM: 'sim s ok okay isso pode certo claro confirmo confirma confirmado confirmar confirme positivo exato exatamente beleza blz aham uhum ta perfeito certeza faz faca fazer manda'.split(' '),
-  JUNTO: 'mesmo ser com bom esta e ai otimo por favor obrigada obrigado sim ver'.split(' '),
-  ATO: [['mudar', /^(mud|alter|troc|ajust|atualiz|coloc|aument|diminu|reajust)(a|ar|e|ue)?$/], ['agendar', /^(agend|marc|marqu)(a|ar|e)?$/], ['remarcar', /^(remarc|remarqu|mud|pass)(a|ar|e)?$/], ['lancar', /^(lanc|registr|anot)(a|ar|e)?$/], ['cancelar', /^(cancel|desmarc|desmarqu)(a|ar|e)?$/], ['bloquear', /^bloque(ia|ar|ie)$/], ['cadastrar', /^(cadastr|salv)(a|ar|e)?$/], ['apagar', /^(apag|exclu)(a|ar|ue|i|ir)?$/], ['dar', /^(da|dar|de|baixa|baixar|registra|registrar|saida|entrada)$/], ['marcar', /^(marc|marqu|registr|anot)(a|ar|e)?$/], ['desfazer', /^desfa(z|zer|ca)$/], ['desativar', /^desativ(a|ar|e)$/], ['arquivar', /^arquiv(a|ar|e)$/], ['liberar', /^liber(a|ar|e)$/], ['anotar', /^(anot|registr|salv)(a|ar|e)$/], ['concluir', /^(conclu|termin)(i|a|ir|ar|a)$/], ['ativar', /^ativ(a|ar|e)$/], ['trocar', /^(troc|mud|alter)(a|ar|e)$/]],
+  SIM: 'sim s ok okay isso pode certo claro confirmo confirma confirmado confirmar confirme positivo correto fechado combinado exato exatamente beleza blz aham uhum ta perfeito certeza faz faca fazer manda'.split(' '),
+  JUNTO: 'mesmo esta otimo por favor obrigada obrigado'.split(' '),
+  // expressões que valem inteiras; as palavras soltas ("ver", "aí", "e", "com") não: "ok, e aí" e "pode ver" não são sim
+  EXPR: [[/\bmanda ver\b/g, 'manda'], [/\be isso\b/g, 'isso'], [/\b(isso|confirma|manda|faz|pode) ai\b/g, '$1'], [/\bcom certeza\b/g, 'certeza'], [/\b(ta|esta) bom\b/g, 'ta'], [/\bpode ser\b/g, 'pode'], [/\bsim senhora?\b/g, 'sim'], [/\bquero sim\b/g, 'sim'], [/\bassim mesmo\b/g, 'mesmo'], [/^ta$/, 'ta']],
+  FATO: { chegada: /^chegou$/, falta: /^faltou$/, comeco: /^(comec|inici)(a|ar|e)$/, confirmado: /^confirmou$/ },
+  ATO: [['mudar', /^(mud|alter|troc|ajust|atualiz|coloc|aument|diminu|reajust)(a|ar|e|ue)?$/], ['agendar', /^(agend|marc|marqu|encaix)(a|ar|e)?$/], ['remarcar', /^(remarc|remarqu|mud|pass)(a|ar|e)?$/], ['lancar', /^(lanc|registr|anot)(a|ar|e)?$/], ['cancelar', /^(cancel|desmarc|desmarqu)(a|ar|e)?$/], ['bloquear', /^bloque(ia|ar|ie)$/], ['cadastrar', /^(cadastr|salv)(a|ar|e)?$/], ['apagar', /^(apag|exclu)(a|ar|ue|i|ir)?$/], ['dar', /^(da|dar|de|baixa|baixar|registra|registrar|saida|entrada)$/], ['marcar', /^(marc|marqu|registr|anot)(a|ar|e)?$/], ['desfazer', /^desfa(z|zer|ca)$/], ['desativar', /^desativ(a|ar|e)$/], ['arquivar', /^arquiv(a|ar|e)$/], ['liberar', /^liber(a|ar|e)$/], ['anotar', /^(anot|registr|salv)(a|ar|e)$/], ['concluir', /^(conclu|termin)(i|a|ir|ar|a)$/], ['ativar', /^ativ(a|ar|e)$/], ['trocar', /^(troc|mud|alter)(a|ar|e)$/]],
   sim(n, e = {}, txt = '') {
-    if (/\?/.test(txt)) return false; const t = n.replace(/[^a-z0-9$ ]/g, ' ').trim().split(/\s+/), rot = norm(String(e.rot || '')).split(/\s+/), re = this.ATO.find(a => a[0] === rot[0])?.[1], ato = x => !!re && re.test(x), obj = x => /^(o|a|os|as|do|da)$/.test(x) || rot.slice(1).includes(x) || /^(isso|esse|essa|ele|ela)$/.test(x);
+    if (/\?/.test(txt)) return false; const t = this.EXPR.reduce((x, [a, b]) => x.replace(a, b), n.replace(/[^a-z0-9$ ]/g, ' ').replace(/\s+/g, ' ').trim()).split(' '), rot = norm(String(e.rot || '')).split(/\s+/), re = this.ATO.find(a => a[0] === rot[0])?.[1], fato = rot.map(x => this.FATO[x]).find(Boolean), ato = x => !!re && re.test(x) || !!fato && fato.test(x) || !!rot[0] && /^(grav|salv)(a|ar|e)$/.test(x) && rot[0] !== 'cancelar' && rot[0] !== 'apagar', obj = x => /^(o|a|os|as|do|da)$/.test(x) || rot.slice(1).includes(x) || /^(isso|esse|essa|ele|ela)$/.test(x) || /^(agendar|cancelar|remarcar)$/.test(rot[0]) && /^(consulta|horario)$/.test(x);
     if (!t[0] || t.length > 9 || e.rot && rot[0] === 'cancelar' && t.length === 1 && ato(t[0])) return false; // "cancela", sozinho, pode ser as duas coisas: pergunta
     const tem = t.some(x => this.SIM.includes(x)) || ato(t[0]); return tem && t.every(x => this.SIM.includes(x) || this.JUNTO.includes(x) || ato(x) || t.some(ato) && obj(x));
   },
@@ -308,7 +315,7 @@ const Ass = {
     const av = [Agenda.avisoHorario({ data: ag.data, hora: ag.hora, duracao: dur }), Agenda.foraExpediente({ data: ag.data, hora: ag.hora, duracao: dur }), Agenda.feriado(ag.data) && 'É feriado: ' + Agenda.feriado(ag.data), Agenda.passou(ag.data, ag.hora) && 'Esse horário já passou'].filter(Boolean), valor = sum(ag.procs.map(i => +proc(i)?.preco || 0));
     return this.propoe(`Vou agendar:${this.li([['Paciente', esc(ag.p.nome)], ['Quando', `${this.dia(ag.data)}, ${ag.hora}`], ['Duração', dur + ' min'], ...(ag.procs.length ? [['Procedimento', esc(procNames(ag.procs))]] : []), ...(valor ? [['Valor', brl(valor)]] : [])])}${av.map(x => `<p class="warn-t">${esc(x)}.</p>`).join('')}`, av.length ? 'Agendar assim mesmo' : 'Agendar', () => {
       const a = this.faz(() => DB.put('appointments', { data: ag.data, hora: ag.hora, duracao: dur, status: 'Agendado', pacienteId: ag.p.id, procedimentos: ag.procs, valor, obs: '' })); this.ult.pac = ag.p.id; this.feito(`<b>${esc(ag.p.nome)}</b> agendado: ${this.dia(ag.data)}, às ${ag.hora}.`, [{ l: 'Enviar confirmação', c: 'wa', f: () => { App.waAppt(a.id, 'confirmacao'); this.diz('Abri o WhatsApp com a mensagem pronta.'); } }]);
-    }, [{ l: 'Mais opções', f: () => this.janela(() => App.newAppt({ pacienteId: ag.p.id, data: ag.data, hora: ag.hora, duracao: dur, procedimentos: ag.procs, valor: valor || '' })) }], m => { const d = Fala.data(m), h = Fala.hora(d.n), v = d.data && d.data !== 'ruim' ? d.data : ''; if ((v || h.hora) && this.so(h.n)) return seg({ data: v || ag.data, hora: h.hora || ag.hora, ok: 0 }); const p = Fala.pessoa(m); return p.l.length === 1 && p.certo && !v && !h.hora && !Fala.toks(m).some(t => Fala.COMANDOS.includes(t)) ? seg({ p: p.l[0] }) : false; });
+    }, [{ l: 'Mais opções', f: () => this.janela(() => App.newAppt({ pacienteId: ag.p.id, data: ag.data, hora: ag.hora, duracao: dur, procedimentos: ag.procs, valor: valor || '' })) }], m => { const d = Fala.data(m), h = Fala.hora(d.n), v = d.data && d.data !== 'ruim' ? d.data : ''; if ((v || h.hora) && this.so(h.n)) return seg({ data: v || ag.data, hora: h.hora || ag.hora, ok: 0 }); const p = Fala.pessoa(m); return !v && !h.hora && this.soPessoa(m, p) ? seg({ p: p.l[0] }) : false; });
   },
   // acha o horário de que a pessoa está falando. filtro diz quais situações servem
   consulta(n, f, { filtro = () => true, passado = false } = {}) {
@@ -390,7 +397,9 @@ const Ass = {
     return this.propoe(`Vou lançar esta despesa:${this.li([['O que foi', esc(desc)], ['Valor', brl(v)], ['Quando', this.dia(data)], ['Forma', esc(forma)], ['Categoria', esc(cat)]])}`, 'Lançar', () => { this.faz(() => { DB.put('transactions', Fin.carimba({ ...o, baixadoPor: Perfil.autor() })); Fin.registraSaida('Despesa lançada', o, o.valor, `${forma}, paga em ${fmtDate(data)}`); }); this.feito(`Despesa de ${brl(v)} lançada.`); }, [{ l: 'Corrigir', f: () => this.janela(() => App.editTrans(null, o)) }], this.corrDin(x => this.poeDespesa(txt, n, x.v || v, x.data || data, x.fo || fo)));
   },
   // "não, foi 250", "não, no pix", "não, ontem", "não, é a Juliana"
-  corrDin(f, quem) { return m => { const d = Fala.data(m, { passado: true }), fo = this.forma(m), r = d.n.replace(/\b(no |na |em )?(pix|dinheiro|especie|credito|debito|cartao|cartao de credito|cartao de debito|boleto|transferencia)\b/g, ' '), v = Fala.valores(r), dt = d.data && d.data !== 'ruim' && d.data <= todayISO() ? d.data : ''; if ((v.length === 1 || !v.length && (fo || dt)) && this.soValor(r)) return f({ v: v[0]?.v, data: dt, fo }); const p = quem && !v.length && Fala.pessoa(m); return p && p.l.length === 1 && p.certo && !Fala.toks(m).some(t => Fala.COMANDOS.includes(t)) ? quem(p.l[0]) : false; }; },
+  corrDin(f, quem) { return m => { const d = Fala.data(m, { passado: true }), fo = this.forma(m), r = d.n.replace(/\b(no |na |em )?(pix|dinheiro|especie|credito|debito|cartao|cartao de credito|cartao de debito|boleto|transferencia)\b/g, ' '), v = Fala.valores(r), dt = d.data && d.data !== 'ruim' && d.data <= todayISO() ? d.data : ''; if ((v.length === 1 || !v.length && (fo || dt)) && this.soValor(r)) return f({ v: v[0]?.v, data: dt, fo }); const p = quem && !v.length && Fala.pessoa(m); return p && this.soPessoa(m, p) ? quem(p.l[0]) : false; }; },
+  // é só a troca de pessoa ("não, é a Juliana")? "a Juliana chegou" e "abre a ficha da Juliana" são outro assunto
+  soPessoa: (m, p) => { if (p.l.length !== 1 || !p.certo) return false; const k = Fala.toks(norm(p.l[0].nome)); return Fala.toks(m).every(t => Fala.bate(k, t) || /^(nao|e|era|foi|a|o|da|do|de|para|pra|com|dona|seu|paciente)$/.test(t)); },
   numero: t => t in Fala.UN || t in Fala.DZ || t in Fala.CT || t === 'mil',
   recebimento(n, v, data, fo, parc) {
     const dela = this.dela(n), seg = (p, tks) => {
