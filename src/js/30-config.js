@@ -22,7 +22,7 @@ const Ativ = {
 /* ---------- telas ---------- */
 const CFG_SECOES = [
   ['clinica', 'Clínica', 'home', 'Dados, logo e assinatura'], ['agenda', 'Agenda e horários', 'calendar', 'Expediente, dias e intervalos'], ['mensagens', 'Mensagens', 'wa', 'Textos de WhatsApp'], ['documentos', 'Documentos', 'file', 'Modelos de atestados e termos'],
-  ['conta', 'Conta e segurança', 'shield', 'Senhas, bloqueio e atividades'], ['equipe', 'Recepção', 'users', 'Acesso separado, com senha própria'], ['backup', 'Backup', 'download', 'Cópias e recuperação'], ['aparencia', 'Aparência', 'sparkles', 'Claro ou escuro'], ['listas', 'Listas', 'layers', 'Pagamentos, categorias e etiquetas'], ['avancado', 'Avançado', 'settings', 'Instalar, exemplos e apagar dados']];
+  ['conta', 'Conta e segurança', 'shield', 'Senhas, bloqueio e atividades'], ['equipe', 'Recepção', 'users', 'Acesso separado, com senha própria'], ['backup', 'Backup', 'download', 'Cópias e recuperação'], ['ia', 'Assistente', 'ia', 'Inteligência artificial'], ['aparencia', 'Aparência', 'sparkles', 'Claro ou escuro'], ['listas', 'Listas', 'layers', 'Pagamentos, categorias e etiquetas'], ['avancado', 'Avançado', 'settings', 'Instalar, exemplos e apagar dados']];
 /* partes automáticas dos textos: o que fica guardado é {{nome}}; na tela aparece o nome em português */
 const CFG_ROT = { nome: 'Nome do paciente', nome_completo: 'Nome completo', clinica: 'Nome do consultório', profissional: 'Nome da dentista', telefone: 'Telefone do consultório', data: 'Data', hora: 'Horário', procedimento: 'Procedimento', ultima: 'Última visita', valor: 'Valor', vencimento: 'Vencimento', descricao: 'Descrição da cobrança', total: 'Total do orçamento', itens: 'Itens do orçamento', condicoes: 'Condições de pagamento', validade: 'Validade do orçamento',
   paciente: 'Nome do paciente', cpf: 'CPF', rg: 'RG', nascimento: 'Nascimento', data_extenso: 'Data por extenso', cro: 'CRO', cidade: 'Cidade', contratante: 'Contratante', contratada: 'Contratada', identificacao: 'Quem assina (paciente ou responsável)' };
@@ -103,6 +103,7 @@ const CfgTelas = {
       <div class="card"><h3>Recuperar de um arquivo</h3><p class="small muted">Você vê o conteúdo antes de confirmar.</p><button class="btn" onclick="App.restore()">${icon('upload', 18)} Escolher arquivo</button></div>
       <div class="card"><h3><span class="grow">Cópias automáticas neste aparelho</span><button class="btn" onclick="CfgCopias.agora()">Copiar agora</button></h3><p class="small muted">Uma por dia, as 7 últimas, sem as fotos. Servem para desfazer um engano.</p><div id="cfgCopias" class="small muted">Carregando…</div></div>`;
   },
+  ia: () => IA.tela(),
   aparencia() { const s = S(); return `<div class="card"><h3>Tema</h3><div class="cfg-temas">${[['auto', 'Automático', 'Segue o aparelho'], ['light', 'Claro', ''], ['dark', 'Escuro', '']].map(([k, l, d]) => `<button type="button" class="${s.tema === k ? 'on' : ''}" aria-pressed="${s.tema === k}" onclick="S().tema='${k}';saveS();applyTheme();refresh()"><i class="cfg-t-${k}"></i><b>${l}</b><span>${d}</span></button>`).join('')}</div></div>`; },
   listas() {
     const s = S(), ed = (k, t) => `<div class="card"><h3>${t}</h3><div class="chips">${s[k].map((v, i) => `<span class="chip cfg-tag">${esc(v)}<button type="button" aria-label="Tirar ${esc(v)}" onclick="App.cfgLista('${k}',${i})">${icon('x', 15)}</button></span>`).join('') || '<span class="small muted">Lista vazia</span>'}</div><form class="cfg-add" onsubmit="event.preventDefault();App.cfgLista('${k}',-1,this.n.value)"><input name="n" data-skip placeholder="Acrescentar" aria-label="Acrescentar em ${t}" autocomplete="off"><button class="btn" type="submit">${icon('plus', 16)} Incluir</button></form></div>`;
@@ -163,7 +164,7 @@ App.cfgCasca = () => { document.title = document.title.replace(/ · .*/, ' · ' 
 /* ---------- backup em arquivo ---------- */
 const CFG_MAGICA = 'CLINICA-BACKUP-1';
 // nenhuma senha do app sai em cópia
-const cfgSemSenha = s => ({ ...s, pin: '', ...(s.equipe?.recepcao ? { equipe: { ...s.equipe, recepcao: { ...s.equipe.recepcao, pin: '', ativo: false } } } : {}) });
+const cfgSemSenha = s => ({ ...s, pin: '', ...(s.ia ? { ia: { chave: '', ligada: false } } : {}), ...(s.equipe?.recepcao ? { equipe: { ...s.equipe, recepcao: { ...s.equipe.recepcao, pin: '', ativo: false } } } : {}) });
 /* ---------- tipos dos campos de uma cópia ----------
    Um arquivo mexido pode trazer texto no lugar de lista, número no lugar de data e assim por diante, e a tela que lê esse campo para de abrir.
    Lo/Ls/L: lista de objetos, de textos, qualquer. O: objeto. Os: objeto só com valores simples. N: número. D: data. S: texto. K: palavra curta de uma lista do app. E: valor simples */
@@ -422,11 +423,11 @@ const CfgBackup = {
     try {
       if (!tudo) { const { dados: f, fab } = this.montarFalta(dados, desde); if (f.photos) { const tem = new Set(await DB.req(DB.db.transaction('photos').objectStore('photos').getAllKeys())); poe.fotos = f.photos.filter(o => !tem.has(o.id)).map(o => o.id); } n = await this.juntar(f);
         if (fab) { // aparelho sem uso: o que ainda está como de fábrica dá lugar ao da cópia. A senha e a recepção deste aparelho ficam
-          const M = SyncMerge, { pin = '', autoLock, equipe } = S(), m = M.registro('settings', M.resumo(M.limpo(cfgCheia({}))), cfgCheia(dados.settings.find(x => x.id === 'main')), cfgCheia(S()), { base: true, local: false, perdas: [] }); Object.assign(m, { pin, autoLock }); if (equipe) m.equipe = equipe; else delete m.equipe; ['nuvemAnt', 'parcialEm'].forEach(k => delete m[k]); DB.put('settings', { ...m, id: 'main' });
+          const M = SyncMerge, { pin = '', autoLock, equipe } = S(), m = M.registro('settings', M.resumo(M.limpo(cfgCheia({}))), cfgCheia(dados.settings.find(x => x.id === 'main')), cfgCheia(S()), { base: true, local: false, perdas: [] }); Object.assign(m, { pin, autoLock }); if (S().ia) m.ia = S().ia; else delete m.ia; if (equipe) m.equipe = equipe; else delete m.equipe; ['nuvemAnt', 'parcialEm'].forEach(k => delete m[k]); DB.put('settings', { ...m, id: 'main' });
           const de = new Set((dados.procedures || []).map(p => p.id)); if (de.size) DB.all('procedures').filter(p => procFab(p) && !de.has(p.id)).forEach(p => DB.del('procedures', p.id));
         } }
       else {
-        r = this.montarTroca(dados, { manter, desde, recus, fotos, quando }); const { pin = '', autoLock, equipe } = S(), cfg = clone((dados.settings || []).find(x => x.id === 'main') || S()); Object.assign(cfg, { pin, autoLock }); if (equipe) cfg.equipe = equipe; else delete cfg.equipe;
+        r = this.montarTroca(dados, { manter, desde, recus, fotos, quando }); const { pin = '', autoLock, equipe } = S(), cfg = clone((dados.settings || []).find(x => x.id === 'main') || S()); Object.assign(cfg, { pin, autoLock }); if (S().ia) cfg.ia = S().ia; else delete cfg.ia; if (equipe) cfg.equipe = equipe; else delete cfg.equipe;
         if (!copia && dados.photos?.length) { const ph = (manter ? this.juntarUnidos(dados, desde) : dados).photos, tem = new Set(await DB.req(DB.db.transaction('photos').objectStore('photos').getAllKeys())); poe.fotos = ph.filter(o => !tem.has(o.id)).map(o => o.id); await this.juntar({ photos: ph }); }
         if (r.conf.length) { const tx = DB.db.transaction('conflitos', 'readwrite'), fim = DB.done(tx); r.conf.forEach(x => { const i = uid(); tx.objectStore('conflitos').put({ id: i, quando: new Date().toISOString(), ...x }); poe.conf.push(i); }); await fim; }
         await DB.importAll({ ...r.dados, settings: [cfg] }, { manterFotos: true }); n = r.voltam.length + r.mudam.length;

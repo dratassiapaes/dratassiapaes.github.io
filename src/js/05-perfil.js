@@ -3,7 +3,7 @@
    S().equipe.recepcao = { ativo, nome, pin, descontoMax (0 a 100, sem valor = 10), ve: { financeiro, prontuario, relatorios, config } }  (tudo que não está marcado fica escondido)
    Sem recepção ativa, todo mundo é dentista, como antes. */
 const PERFIL_AREAS = { prontuario: 'Prontuário e parte clínica', financeiro: 'Financeiro completo', relatorios: 'Relatórios e valores do mês', config: 'Configurações' };
-const PERFIL_SO_DONA = ['conta', 'equipe', 'backup', 'avancado']; // seções das Configurações que nunca abrem para a recepção
+const PERFIL_SO_DONA = ['conta', 'equipe', 'backup', 'ia', 'avancado']; // seções das Configurações que nunca abrem para a recepção
 const Perfil = {
   atual: 'dentista', certo: false, _guarda: {}, // certo: a pessoa digitou a senha com a recepção ligada
   rec: () => S()?.equipe?.recepcao || {},

@@ -1,5 +1,5 @@
 /* ======================= ASSISTENTE: a dentista escreve ou dita o pedido, e o app faz =======================
-   Funciona dentro do aparelho, sem internet e sem serviço de fora. Quem entende o texto é a Fala (42-fala.js).
+   Funciona dentro do aparelho, sem internet e sem serviço de fora (a IA opcional fica em 43c-ia.js e só entra quando estas regras não entendem). Quem entende o texto é a Fala (42-fala.js).
    Regras: usa os mesmos caminhos das telas; respeita o acesso da recepção; antes de mexer em preço, dinheiro ou agenda mostra o que vai mudar;
    tudo o que ele grava pode ser desfeito ali mesmo; nunca apaga paciente nem responde dúvida clínica.
    A conversa fica só na memória, separada por pessoa: some ao fechar o app e não vai para a nuvem. */
@@ -129,7 +129,8 @@ const Ass = {
     const c = { txt, n, r: norm(txt) }; if (Voz.on && /\b(se chama|me chamo|chama se)\b/.test(n)) c0 = 2; // apresentação, na conversa com o paciente
     else for (const k of ['conversa', 'exemplos', 'telefone', 'fichaEnvio', 'procCria', 'tarefa', 'paciente', 'dinheiroPerg', 'dinheiro', 'estoque', 'remarca', 'agendaMuda', 'bloqueio', 'livres', 'agenda', 'agendar', 'orcamento', 'preco', 'precoPerg', 'procOutros', 'avisos', 'tela', 'solto']) if (await this[k](c)) return;
     const n2 = !c0 && Fala.corrige(n); if (n2 && n2 !== n) return this.entende(txt, n2, 1);
-    this.perdido = true; this.diz('Ainda não entendi esse pedido. Tente dizer o que quer mudar ou ver, como nestes exemplos:', this.EX[Perfil.recepcao() ? 'recepcao' : 'dentista'].slice(0, 4).map(t => ({ l: t, f: () => this.recebe(t), ex: 1 })));
+    if (c0 !== 2 && !IA.dentro && await IA.pede(txt, n)) return; // regras não entenderam: tenta a IA, se estiver ligada (43c-ia.js)
+    this.perdido = true; this.diz('Ainda não entendi esse pedido. Tente dizer o que quer mudar ou ver, como nestes exemplos:', [...this.EX[Perfil.recepcao() ? 'recepcao' : 'dentista'].slice(0, 4).map(t => ({ l: t, f: () => this.recebe(t), ex: 1 })), !IA.ligada() && !Perfil.recepcao() && { l: 'Ligar a IA para entender mais', f: () => this.vai('config/ia'), ex: 1 }]);
   },
   conversa({ n }) {
     if (/^cancel(a|ar|e)$/.test(n)) return this.diz('Não havia nada esperando resposta. Para cancelar um horário, diga de quem é.');
@@ -451,8 +452,10 @@ const Ass = {
     if (/\b(mud\w+|troc\w+|cri\w+)\b.*\bsenha\b/.test(n)) n = 'abre senha'; if (!/\b(abr\w+|ir|vai|vamos|mostr\w+|ver|leva|entra\w*|onde)\b/.test(n) && Fala.toks(n).length > 2) return false; const al = { inicio: 'inicio', agenda: 'agenda', paciente: 'pacientes', orcament: 'orcamentos', tarefa: 'tarefas', financeir: 'financeiro', caixa: 'financeiro', receber: 'financeiro', estoque: 'estoque', procediment: 'procedimentos', laboratori: 'laboratorio', esteriliza: 'esterilizacao', relacionament: 'crm', relatori: 'relatorios', configurac: 'config', backup: 'config/backup', senha: 'config/conta', recepcao: 'config/equipe' }, k = Object.keys(al).find(k => new RegExp('\\b' + k).test(n)); if (!k) return false;
     const [t, s] = al[k].split('/'); if (!Perfil.podeTela(t, s)) return this.barra('config', 'Essa tela') || this.diz('Essa tela é só da dentista.'); this.vai(al[k]); return true;
   },
-  solto({ n }) {
+  async solto({ txt, n }) {
     const pe = Fala.pessoa(n);
+    // citou um paciente ou procedimento, mas pediu algo que as regras não conhecem: com a IA ligada, ela entende o pedido; sem ela, mostra o que achou
+    if (!IA.dentro && IA.pronta()) { const sabe = pe.l.flatMap(p => Fala.toks(norm(p.nome + ' ' + (p.apelido || '')))), pr = Fala.procs(n), sobra = Fala.toks(n).filter(t => !/^(a|o|as|os|da|de|do|e|dona|seu|senhora?|paciente|ficha|sobre|dados?|preco|valor|quanto|custa|ver|me|mostra)$/.test(t) && !Fala.bate(sabe, t) && !pr.l.some(p => Fala.bate(Fala.toks(norm(p.nome + ' ' + Fala.aliasP(p))), t))); if ((pe.l.length || pr.l.length) && sobra.length && await IA.pede(txt, n)) return true; }
     // por voz, um nome no meio da conversa ("foi a Juliana que me indicou") não é pedido: só vale o nome sozinho
     if (Voz.on) { const nomes = pe.l.flatMap(p => Fala.toks(norm(p.nome))), r = Fala.toks(n).filter(t => !Fala.bate(nomes, t) && !/^(a|o|da|de|do|e|dona|seu|senhora?|paciente|ficha|sobre|dados?)$/.test(t)); if (pe.l.length ? r.length : Fala.toks(n).length > 6) return false; }
     if (pe.l.length) return this.quem(n, p => { const a = DB.all('appointments').filter(a => a.pacienteId === p.id && a.data >= todayISO() && Agenda.ocupa(a) && a.status !== 'Atendido').sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora))[0], dv = saldoDevedor(p.id); return this.dizSig(`<b>${esc(p.nome)}</b>${p.celular ? ` · ${esc(p.celular)}` : ''}${this.li([['Próximo horário', a ? `${this.dia(a.data)}, ${a.hora}` : 'nenhum'], ...(dv ? [['Em aberto', brl(dv)]] : [])])}O que você precisa?`, [{ l: 'Abrir ficha', f: () => this.vai('paciente/' + p.id) }, { l: 'Agendar', f: () => this.recebe('agendar ' + p.nome) }, p.celular && { l: 'WhatsApp', c: 'wa', f: () => { openWA(p.celular, ''); this.diz('Abri o WhatsApp.'); } }]); });
