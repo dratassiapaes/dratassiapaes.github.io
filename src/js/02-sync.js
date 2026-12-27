@@ -222,7 +222,7 @@ const Cloud = {
     try { this._canal = new BroadcastChannel('clinica-studio'); this._canal.onmessage = e => this.deOutraAba(e.data); } catch {}
     addEventListener('storage', e => { if (e.key !== this.ad.chave) return; this.load(); if (!this.sess) this.venceu(); });
     await this.contar(); this.vaga();
-    { const tx = DB.db.transaction('sombra', 'readwrite'); tx.objectStore('sombra').openCursor(IDBKeyRange.bound('x:', 'x:\uffff')).onsuccess = e => { const c = e.target.result; if (!c) return; if (Date.now() - c.value.quando > 30 * 864e5) c.delete(); c.continue(); }; }
+    try { const s = DB.db.transaction('sombra', 'readwrite').objectStore('sombra'); (await DB.req(s.getAll(IDBKeyRange.bound('x:', 'x:\uffff')))).forEach(x => { if (Date.now() - x.quando > 30 * 864e5) s.delete(x.id); }); } catch (e) { console.warn('limpeza', e?.message); }
   },
   // nome curto desta aba na conta do estoque: "aparelho + vaga". A vaga fica presa enquanto a aba está aberta; assim a conta não cresce a cada abertura
   vaga() {
@@ -455,8 +455,7 @@ const Cloud = {
     const unidos = await this.reunir();
     const tem = new Set(DB.all('patients').map(p => p.id)), para = new Map(); DB.all('patients').forEach(p => (p.unidos || []).forEach(u => { if (u.dados?.id && !tem.has(u.dados.id)) para.set(u.dados.id, p.id); }));
     const solto = x => x.pacienteId && !tem.has(x.pacienteId), l = []; for (const c of COLS) if (!LAZY.includes(c) && !['patients', 'settings'].includes(c)) DB.all(c).forEach(x => { if (solto(x)) l.push([c, x]); });
-    const tx = DB.db.transaction(['chegadas', 'photos', 'sombra']), ks = new Set(await DB.req(tx.objectStore('chegadas').getAllKeys())), fotos = new Set();
-    await new Promise((ok, erro) => { const q = tx.objectStore('photos').index('pacienteId').openKeyCursor(null, 'nextunique'); q.onsuccess = () => { const c = q.result; if (!c) return ok(); if (c.key && !tem.has(c.key)) fotos.add(c.key); c.continue(); }; q.onerror = () => erro(q.error); });
+    const ks = new Set(await DB.req(DB.db.transaction('chegadas').objectStore('chegadas').getAllKeys())), fotos = new Set([...(await DB.donosFotos()).values()].filter(d => !tem.has(d)));
     const semNome = [], vol = new Set(), espera = id => ks.has('patients|' + id); let n = 0;
     for (const [c, x] of l) {
       const de = x.pacienteId, fica = para.get(de); if (espera(de) || ks.has(c + '|' + x.id)) continue;
@@ -625,7 +624,9 @@ const Cloud = {
   async ciclo({ onProgress, espera = false, forcar = false, soReceber = false } = {}) {
     while (this._ciclo) await this._ciclo.catch(() => {});
     const roda = async () => { for (const f of [...this._falhas.values()]) this.gravar(f.c, f.id, f.obj, 0); let r; if (this.meta.fundar && !this.mudou && !soReceber) await this.funda(); try { r = await this.pull(onProgress, forcar); } catch (e) { if (!soReceber && this.semEspaco(e)) await this.push({ forcar }).catch(() => {}); throw e; } // sem espaço para receber: o que foi feito aqui ainda sai. A nuvem só aceita se ninguém mudou antes
-      if (await this.orfaos()) { r.n++; } if (await this.riscos()) r.n++; if (!soReceber) for (let i = 0; i < 4 && await this.push({ forcar }); i++) { r.n++; r.cfg = true; } return r; };
+      // arrumação interna: se falhar, tenta na próxima vez. Nunca pode segurar o envio do que foi feito aqui
+      for (const f of ['orfaos', 'riscos']) try { if (await this[f]()) r.n++; } catch (e) { console.warn(f, e?.message); this.anota(e); }
+      if (!soReceber) for (let i = 0; i < 4 && await this.push({ forcar }); i++) { r.n++; r.cfg = true; } return r; };
     const comTrava = async () => {
       if (!navigator.locks) return roda();
       for (let i = 0; ; i++) { let ok = false; const r = await navigator.locks.request('cs-sync', { ifAvailable: true }, async l => { if (!l && !(espera && i > 20)) return null; ok = true; return roda(); }); if (ok) return r; if (!espera) return null; await new Promise(s => setTimeout(s, 500)); }

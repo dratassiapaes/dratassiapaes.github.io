@@ -389,7 +389,7 @@ const CfgBackup = {
   async prever(data, { origem = '', copia = false, desde = null } = {}) {
     const { dados, fora, imgs, corr, recus } = this.validar(data, copia), { ruins, sem } = desde ? { ruins: [], sem: 0 } : await this.conferirSelos(dados), pl = (n, a, b) => `${n} ${n === 1 ? a : b}`, arq = this.resumo(dados), agora = {}, quando = data.exportadoEm;
     for (const c of Object.keys(arq)) agora[c] = await DB.req(DB.db.transaction(c).objectStore(c).count());
-    const donos = async () => { const s = new Set(), ix = DB.db.transaction('photos').objectStore('photos').index('pacienteId'); for (const p of DB.all('patients')) if (await DB.req(ix.count(p.id))) s.add(p.id); return s; }, fotos = await donos(), op = { desde, recus, fotos, quando };
+    const donos = async () => new Set([...(await DB.donosFotos()).values()].filter(id => DB.get('patients', id))), fotos = await donos(), op = { desde, recus, fotos, quando };
     const cols = Object.keys(arq).filter(c => (arq[c] || agora[c]) && !(copia && c === 'photos')), nome = c => SYNC_NOMES[c]?.[1] || c, av = (t, cls = 'warn') => `<div class="alert ${cls}">${icon('alert', 18)}<div>${t}</div></div>`;
     const R = { true: this.montarTroca(dados, op) }, falta = this.montarFalta(dados, desde), sem2 = () => R.false ||= this.montarTroca(dados, { ...op, manter: false }), nSel = R.true.fechados.length, nf = copia ? 0 : arq.photos;
     const rot = x => `${(this.NOMES[x.c] || SYNC_NOMES[x.c] || [x.c])[0]}${x.o.nome || pac(x.o.pacienteId)?.nome || falta.nomeDe(x.o.pacienteId) ? ' de ' + esc(x.o.nome || pac(x.o.pacienteId)?.nome || falta.nomeDe(x.o.pacienteId)) : ''}`, ate = l => { const u = [...new Set(l.map(rot))]; return u.slice(0, 6).join('; ') + (u.length > 6 ? ` e mais ${u.length - 6}` : ''); };
