@@ -1,4 +1,4 @@
-const CACHE = 'clinica-studio-v1798342187';
+const CACHE = 'clinica-studio-v1798342536';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 const boa = r => r && r.ok && r.type === 'basic' && !r.redirected; // nunca guarda erro, redirecionamento nem resposta de outra origem
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))); });
