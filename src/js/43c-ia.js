@@ -5,7 +5,7 @@
    A IA não grava nada sozinha: tudo o que muda dados passa pela mesma confirmação de sempre, e pelo acesso de quem está usando. */
 const IA = {
   URL: 'https://api.groq.com/openai/v1/', MODELOS: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'],
-  origem: false, dentro: false, fila: [], conversa: [], n: 0, mapa: { de: {}, para: {}, q: {} },
+  origem: false, dentro: false, fila: [], restos: new Set(), volta2: 0, conversa: [], n: 0, mapa: { de: {}, para: {}, q: {} },
   cfg: () => S()?.ia || {},
   ligada() { return !!(this.cfg().chave && this.cfg().ligada); },
   pronta() { return this.ligada() && navigator.onLine; },
@@ -36,7 +36,7 @@ const IA = {
   sistema() {
     const t = todayISO(), rec = Perfil.recepcao();
     return `Você é o assistente de um aplicativo de gestão de consultório de odontologia e harmonização facial, no Brasil. Quem fala é ${rec ? 'a recepção' : 'a dentista'}. Hoje é ${t}, ${fmtDiaSemana(t)}.
-Transforme cada pedido em uma chamada de ferramenta. Se a pessoa pedir mais de uma coisa, chame uma ferramenta para cada (no máximo 3). Fale português simples e curto.
+Chame uma só ferramenta, para o primeiro pedido. Se houver outro pedido na mesma frase, copie-o no campo "depois". Fale português simples e curto.
 Nomes e dados pessoais chegam como códigos ("Paciente 1", "Telefone 1", "Nascimento 1"). Repita o código exatamente, nunca invente nem peça o dado real.
 Prefira "fazer", com frases nestes moldes (uma ação por frase, no máximo 5):
 "Agenda Paciente 1 dia 12/03 às 15h para avaliação" · "Passa Paciente 1 para dia 14/03 às 10h" · "Cancela a consulta de Paciente 1" · "Bloqueia dia 15/03 das 14h às 18h" · "Horário livre dia 13/03" · "Agenda de amanhã" · "Cadastra a paciente Paciente 1, Telefone 1" · "Qual o telefone de Paciente 1?" · "Muda a limpeza de pele para 250" · "Aumenta 10% em toda a odontologia" · "Quanto custa o clareamento?" · "Recebi 300 de Paciente 1 no Pix" · "Gastei 120 com material" · "Quem está devendo?" · "Quanto Paciente 1 deve?" · "Quanto sobrou neste mês?" · "Usei 2 seringas de anestésico" · "Quanto tem de luva?" · "O que está acabando no estoque?" · "Me lembra de pagar o contador dia 10/03" · "Tarefas abertas"
@@ -56,7 +56,7 @@ Configurações: Clínica (dados, logo e assinatura); Agenda e horários; Mensag
   FORM: { consulta: ['pessoa', 'data', 'hora', 'duracao', 'procedimento', 'valor', 'obs'], paciente: ['nome', 'celular', 'nascimento', 'cpf', 'email', 'instagram', 'profissao', 'origem', 'indicadoPor', 'obs'], receita: ['pessoa', 'descricao', 'valor', 'categoria', 'forma', 'vencimento', 'obs'], despesa: ['descricao', 'valor', 'categoria', 'forma', 'vencimento', 'obs'], orcamento: ['pessoa', 'procedimento', 'validade', 'condicoes', 'obs'], tarefa: ['titulo', 'prazo', 'prioridade', 'responsavel', 'pessoa', 'obs'], produto: ['nome', 'categoria', 'unidade', 'minimo', 'ideal', 'custo', 'fornecedor', 'obs'], procedimento: ['nome', 'categoria', 'preco', 'duracao', 'retornoDias', 'descricao'], fornecedor: ['nome', 'tipo', 'contato', 'celular', 'email', 'obs'], laboratorio: ['pessoa', 'tipo', 'dentes', 'cor', 'material', 'laboratorio', 'custo', 'envio', 'previsao', 'obs'], bloqueio: ['obs', 'data', 'hora', 'fim'], interessado: ['nome', 'celular', 'instagram', 'origem', 'interesse', 'obs'] },
   TELAS: { inicio: 'Início', agenda: 'Agenda', pacientes: 'Pacientes', orcamentos: 'Orçamentos', tarefas: 'Tarefas', financeiro: 'Financeiro', estoque: 'Estoque', procedimentos: 'Procedimentos', laboratorio: 'Laboratório', esterilizacao: 'Esterilização', crm: 'Relacionamento', relatorios: 'Relatórios', config: 'Configurações' },
   ferramentas() {
-    const f = (name, description, properties, required) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } }), s = (description, e) => ({ type: 'string', description, ...(e ? { enum: e } : {}) }), dia = 'AAAA-MM-DD';
+    const f = (name, description, properties, required) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties: { ...properties, depois: { type: 'string', description: 'Se a pessoa pediu mais de uma coisa: o que ainda falta fazer, com as palavras dela. Senão, vazio' } }, required } } }), s = (description, e) => ({ type: 'string', description, ...(e ? { enum: e } : {}) }), dia = 'AAAA-MM-DD';
     return [
       f('fazer', 'Executa ações ou perguntas do dia a dia, em frases nos moldes conhecidos', { frases: { type: 'array', items: { type: 'string' }, maxItems: 5 } }, ['frases']),
       f('formulario', 'Abre um formulário novo já preenchido, para a pessoa conferir e salvar', { tipo: s('O que criar', Object.keys(this.FORM)), campos: { type: 'object', description: 'Só os campos informados. Datas ' + dia + ', hora HH:MM, valores em número. Por tipo: ' + Object.entries(this.FORM).map(([k, v]) => k + '(' + v.join(',') + ')').join(' '), additionalProperties: { type: 'string' } } }, ['tipo', 'campos']),
@@ -88,13 +88,16 @@ Configurações: Clínica (dados, logo e assinatura); Agenda e horários; Mensag
     this.conversa.push({ role: 'user', content: m }, { role: 'assistant', content: l.map(c => c.nome === 'responder' ? String(c.a.texto || '').slice(0, 500) : `(${c.nome}: ${JSON.stringify(c.a).slice(0, 300)})`).join('\n') }); if (this.conversa.length > 12) this.conversa.splice(0, this.conversa.length - 12);
     // primeiro o que só mostra, depois o que pede confirmação, e por último o que sai da conversa (só um)
     Ass.perdido = false; this.origem = true; const O = ['responder', 'consultar', 'fazer', 'formulario', 'abrir'], fz = l.filter(c => c.nome === 'fazer'); if (fz.length > 1) { fz[0].a.frases = fz.flatMap(c => c.a.frases || []); l = l.filter(c => c.nome !== 'fazer' || c === fz[0]); } l = l.filter(c => O.includes(c.nome)).sort((a, b) => O.indexOf(a.nome) - O.indexOf(b.nome)); let fez = false;
-    for (const c of l) { if (Ass.esp || !Ass.m) break; if (await this[c.nome](c.a) !== false) fez = true; } return fez;
+    for (const c of l) { if (Ass.esp || !Ass.m) break; if (await this[c.nome](c.a) !== false) fez = true; }
+    // o segundo pedido da mesma frase: segue na hora, ou espera o sim do primeiro
+    const d = l.map(c => this.volta(c.a.depois).replace(/\s+/g, ' ').trim().slice(0, 300)).find(Boolean); if (d && fez && Ass.m && norm(d) !== norm(txt)) { this.restos.add(d); this.fila.push(d); if (!Ass.esp) await this.segue(); } return fez;
   },
   async fazer(a) { const l = (Array.isArray(a.frases) ? a.frases : [a.frases]).map(x => this.volta(x).replace(/\s+/g, ' ').trim().slice(0, 300)).filter(Boolean).slice(0, 5); if (!l.length) return false; this.fila = l; return this.segue(); },
   // faz a próxima frase; se ela pedir confirmação ou escolha, o resto espera
   async segue() {
     while (this.fila.length) {
       const f = this.fila.shift(), lg = Ass.log(), k = lg.length; lg.push({ h: `<small class="muted">Entendi: ${esc(f)}</small>` }); Ass.perdido = false; this.dentro = true; this.origem = true; try { await Ass.entende(f, Fala.prep(f), 1); } finally { this.dentro = false; }
+      if (Ass.perdido && this.restos.delete(f) && this.volta2 < 2 && this.pronta()) { lg.splice(k); const fl = this.fila; this.volta2++; try { if (await this.pede(f, Fala.prep(f))) { this.fila.push(...fl); if (Ass.esp || !Ass.m) return true; continue; } } finally { this.volta2--; } }
       if (Ass.perdido) { lg.splice(k); this.fila = []; Ass.diz(`Entendi que você quer: <b>${esc(f)}</b><br>Mas isso eu ainda não sei fazer por aqui. Diga de outro jeito ou abra a tela.`); Ass.perdido = false; return true; } if (Ass.esp || !Ass.m) return true;
     } return true;
   },
@@ -135,12 +138,13 @@ Configurações: Clínica (dados, logo e assinatura); Agenda e horários; Mensag
     if (a.pessoa) { const p = Fala.pessoa(Fala.prep(this.volta(a.pessoa))); if (!p.certo || p.l.length !== 1) return Ass.diz(p.l.length > 1 ? 'Há mais de uma pessoa com esse nome. Diga o nome completo.' : 'Não achei essa pessoa nos pacientes. Confira o nome.'); quem = p.l[0].nome; l = l.filter(x => B.p?.(x) === p.l[0].id); }
     if (de) l = l.filter(x => B.d(x) >= de); if (ate) l = l.filter(x => B.d(x) && B.d(x) <= ate);
     const ct = norm(this.volta(a.contem || '')).trim(), st = norm(String(a.situacao || '')).trim(); if (ct) l = l.filter(x => norm([...B.t(x), ...(B.pr?.(x) || []), B.c?.(x), B.f?.(x), B.b?.(x), B.o?.(x)].filter(Boolean).join(' ')).includes(ct)); if (st) l = l.filter(x => norm(B.s(x) || '').includes(st) || st.length > 4 && norm(B.s(x) || '').includes(st.slice(0, -1)));
-    const filtro = [quem && esc(quem), ct && `com “${esc(ct)}”`, st && esc(this.volta(a.situacao)), de && ate ? `de ${fmtDate(de)} a ${fmtDate(ate)}` : de ? `desde ${fmtDate(de)}` : ate ? `até ${fmtDate(ate)}` : ''].filter(Boolean).join(', '), cab = `<b>${Ass.pl(l.length, ...B.r)}</b>${filtro ? ` · ${filtro}` : ''}${din ? `<br>Total: <b>${brl(l.reduce((s, x) => s + B.v(x), 0))}</b>` : ''}`, lim = Math.min(20, Math.max(1, +a.limite || 10));
+    const prev = a.base === 'consultas' && din && !st; if (prev) l = l.filter(x => !Agenda.fora(x)); // falta e cancelamento não deram dinheiro
+    const filtro = [quem && esc(quem), ct && `com “${esc(ct)}”`, st && esc(this.volta(a.situacao)), de && ate ? `de ${fmtDate(de)} a ${fmtDate(ate)}` : de ? `desde ${fmtDate(de)}` : ate ? `até ${fmtDate(ate)}` : ''].filter(Boolean).join(', '), cab = `<b>${Ass.pl(l.length, ...B.r)}</b>${filtro ? ` · ${filtro}` : ''}${din ? `<br>Total: <b>${brl(l.reduce((s, x) => s + B.v(x), 0))}</b>` : ''}`, nota = prev ? '<small class="muted">Pelo valor marcado na agenda, sem faltas e canceladas. O que entrou de verdade está em Financeiro.</small>' : '', lim = Math.min(20, Math.max(1, +a.limite || 10));
     if (!l.length) return Ass.diz(`Não achei nada${filtro ? `: ${filtro}` : ''}.`);
     const G = { pessoa: x => [B.p && nm(B.p(x))], procedimento: x => B.pr?.(x), categoria: x => [B.c?.(x)], forma: x => [B.f?.(x)], situacao: x => [B.s(x)], mes: x => { const d = B.d?.(x); return [d && `${d.slice(5, 7)}/${d.slice(0, 4)}`]; }, dia_da_semana: x => { const d = B.d?.(x); return [d && DS[parseISO(d).getDay()]]; }, bairro: x => [B.b?.(x)], origem: x => [B.o?.(x)] }[a.agrupar], sinal = a.ordem === 'menor' ? 1 : -1;
-    if (G) { const g = new Map(); l.forEach(x => (G(x) || []).filter(Boolean).forEach(k => { const o = g.get(k) || { q: 0, v: 0 }; o.q++; o.v += B.v(x); g.set(k, o); })); if (!g.size) return Ass.diz(`${cab}<br>Não há essa informação para separar.`); const r = [...g].sort((x, y) => sinal * (din ? x[1].v - y[1].v : x[1].q - y[1].q)).slice(0, lim); return Ass.dizSig(cab + Ass.li(r.map(([k, o]) => [esc(k), din ? brl(o.v) : String(o.q), din ? Ass.pl(o.q, ...B.r) : '']))); }
+    if (G) { const g = new Map(); l.forEach(x => (G(x) || []).filter(Boolean).forEach(k => { const o = g.get(k) || { q: 0, v: 0 }; o.q++; o.v += B.v(x); g.set(k, o); })); if (!g.size) return Ass.diz(`${cab}<br>Não há essa informação para separar.`); const r = [...g].sort((x, y) => sinal * (din ? x[1].v - y[1].v : x[1].q - y[1].q)).slice(0, lim); return Ass.dizSig(cab + Ass.li(r.map(([k, o]) => [esc(k), din ? brl(o.v) : String(o.q), din ? Ass.pl(o.q, ...B.r) : ''])) + nota); }
     const o = [...l].sort((x, y) => a.ordem === 'maior' || a.ordem === 'menor' ? sinal * (B.v(x) - B.v(y)) : String(B.d?.(y) || '').localeCompare(String(B.d?.(x) || ''))).slice(0, lim);
-    return Ass.dizSig(cab + Ass.li(o.map(x => { const [t, v, s] = B.t(x), d = B.d?.(x); return [esc(t), esc(v), esc([d ? fmtDate(d) : '', s].filter(Boolean).join(' · '))]; })) + (l.length > lim ? `<p class="muted">e mais ${l.length - lim}</p>` : ''));
+    return Ass.dizSig(cab + Ass.li(o.map(x => { const [t, v, s] = B.t(x), d = B.d?.(x); return [esc(t), esc(v), esc([d ? fmtDate(d) : '', s].filter(Boolean).join(' · '))]; })) + (l.length > lim ? `<p class="muted">e mais ${l.length - lim}</p>` : '') + nota);
   },
 
   /* ---------- configurações ---------- */
@@ -160,7 +164,7 @@ Configurações: Clínica (dados, logo e assinatura); Agenda e horários; Mensag
 };
 {
   // pedido novo da pessoa: o que a IA tinha deixado na fila não vale mais
-  const ent = Ass.entende; Ass.entende = function (...a) { if (!IA.dentro) { IA.n++; IA.origem = false; IA.fila = []; } return ent.apply(this, a); };
+  const ent = Ass.entende; Ass.entende = function (...a) { if (!IA.dentro) { IA.n++; IA.origem = false; IA.fila = []; IA.restos.clear(); } return ent.apply(this, a); };
   // o que veio da IA sempre pede confirmação antes de gravar
   const gr = Ass.grava; Ass.grava = function (h, ok, f) { return IA.origem ? this.propoe(h, ok, f) : gr.call(this, h, ok, f); };
   // terminou um passo e ainda há outro
