@@ -269,7 +269,7 @@ const Anam = {
       this._vendo = true; let quem, vaz; try { quem = await pinDeQuem(inp.value); vaz = quem === 'recepcao' && await Senha.vazada(inp.value); } finally { this._vendo = false; }
       if (!this.el) return; if (vaz) { msg.textContent = 'Esta senha ficou exposta. Peça à dentista para criar outra.'; return; }
       if (!quem) { const n = Lock.errou(); msg.textContent = n >= 3 && n < 5 ? `Senha incorreta. Mais ${5 - n} ${5 - n > 1 ? 'erros' : 'erro'} e será preciso esperar.` : 'Senha incorreta'; inp.value = ''; return this.espera(); }
-      localStorage.removeItem('cs_tent'); if (Perfil.ativo() || Perfil.recepcao()) Perfil.entrar(quem);
+      Lock.acertou(quem); if (Perfil.ativo() || Perfil.recepcao()) Perfil.entrar(quem);
     }
     const { pid } = this.st; this.gravaJa(); this.fechar(); const h = `#/paciente/${pid}/${Perfil.pode('prontuario') ? 'anamnese' : 'resumo'}`; if (location.hash !== h) location.hash = h; else refresh();
   },
@@ -314,6 +314,7 @@ PT.anamnese = p => {
       <div class="card"><label class="fld"><span>Avisar que a anamnese está antiga depois de</span><select onchange="S().anamneseMeses=+this.value;saveS();refresh()">${[3, 6, 9, 12, 24, 0].map(m => `<option value="${m}" ${Anam.meses() === m ? 'selected' : ''}>${m ? m + ' meses' : 'Não avisar'}</option>`).join('')}</select></label><div class="tiny muted" style="margin-top:6px">Vale para todos os pacientes.</div></div></div></div>`;
 };
 App.printAnamnese = (id, i = 0) => {
+  if (!Perfil.pode('prontuario')) return void Perfil.barra();
   const p = pac(id), a = Anam.versoes(p)[i] || {}, r = a.r || {};
   const antes = a === p.anamnese ? p.alertaAntes || {} : {};
   const rows = Object.entries(ANAMNESE).map(([sec, qs]) => `<tr><th colspan="2">${sec}</th></tr>` + qs.filter(q => Anam.visivel(q, r, p)).map(([k, l]) => { const v = esc(Anam.resposta(k, r[k], a.meds)); return `<tr><td style="width:55%">${esc(l)}</td><td>${r[k]?.v === 'S' ? `<b>${v}</b>` : v}${antes[k] ? ' <b>(antes era “sim”: veja o aviso no alto)</b>' : ''}</td></tr>`; }).join('')).join('');

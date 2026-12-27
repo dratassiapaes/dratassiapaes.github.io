@@ -22,8 +22,6 @@ async function pinConfere(p, st) {
 }
 // de quem é a senha digitada: 'dentista', 'recepcao' ou ''
 async function pinDeQuem(p) { return await pinConfere(p, S().pin) ? 'dentista' : Perfil.ativo() && await pinConfere(p, Perfil.rec().pin) ? 'recepcao' : ''; }
-// aceita qualquer senha válida do app e passa a valer o perfil de quem digitou (usado também para sair do modo do paciente)
-async function checkPin(p) { const q = await pinDeQuem(p); if (q && (Perfil.ativo() || Perfil.recepcao())) Perfil.entrar(q); return !!q; }
 const Lock = {
   on: false, el: null, last: Date.now(),
   tipoDe: p => String(p || '').startsWith('p26') ? '6' : String(p || '').startsWith('p2n') ? 'n' : 't',
@@ -32,7 +30,9 @@ const Lock = {
   // erros seguidos: a espera cresce e continua valendo se o app for fechado e aberto
   tent() { try { return JSON.parse(localStorage.getItem('cs_tent')) || { n: 0, ate: 0 }; } catch { return { n: 0, ate: 0 }; } },
   falta() { return Math.min(900, Math.max(0, Math.ceil((this.tent().ate - Date.now()) / 1000))); },
-  errou() { const t = this.tent(); t.n++; const s = t.n < 5 ? 0 : t.n === 5 ? 30 : t.n === 6 ? 60 : t.n === 7 ? 300 : 900; t.ate = s ? Date.now() + s * 1000 : 0; localStorage.setItem('cs_tent', JSON.stringify(t)); if (t.n === 5) Ativ.add('Várias tentativas de senha errada'); return t.n; },
+  errou() { const t = this.tent(), ag = Date.now(); if (t.em && ag - Math.max(t.em, t.ate) > 36e5) t.n = 0; t.n++; t.em = ag; const s = t.n < 5 ? 0 : t.n === 5 ? 30 : t.n === 6 ? 60 : t.n === 7 ? 300 : 900; t.ate = s ? Date.now() + s * 1000 : 0; localStorage.setItem('cs_tent', JSON.stringify(t)); if (t.n === 5) Ativ.add('Várias tentativas de senha errada'); return t.n; },
+  // só a senha da dentista zera os erros: a da recepção não pode servir para continuar tentando a dela. Sem erro novo por 1 hora, recomeça
+  acertou(quem) { if (quem === 'dentista' || !Perfil.ativo()) localStorage.removeItem('cs_tent'); },
   espera: s => s >= 60 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}` : `${s} s`,
 
   /* tela cheia genérica. aoDigitar(valor) devolve '' quando aceita, ou a mensagem de erro */
@@ -77,7 +77,7 @@ const Lock = {
       aoDigitar: async v => {
         const quem = await pinDeQuem(v); if (!quem) { const n = this.errou(), r = t === 't' ? 'Senha incorreta' : 'Código incorreto'; return n >= 3 && n < 5 ? `${r}. Mais ${5 - n} ${5 - n > 1 ? 'erros' : 'erro'} e será preciso esperar.` : r; }
         if (quem === 'recepcao' && await Senha.vazada(v)) return 'Esta senha ficou exposta. Peça à dentista para criar outra.';
-        localStorage.removeItem('cs_tent'); if (Perfil.ativo() || Perfil.recepcao()) Perfil.entrar(quem);
+        this.acertou(quem); if (Perfil.ativo() || Perfil.recepcao()) Perfil.entrar(quem);
         if (quem === 'dentista' && (Senha.pinVazado() || await Senha.vazada(v))) { this.liberar(); this.vazou(v); return ''; }
         if (quem === 'dentista' && !S().pin.startsWith('p2') && window.crypto?.subtle) { S().pin = await hashPin(v); saveS(); } // guarda no formato mais seguro
         this.liberar(); return '';
