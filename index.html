@@ -354,7 +354,7 @@ input.din-ruim{border-color:var(--err)!important}
 /* ===== Casca do app: navegação, topo, janelas, busca (Helena) ===== */
 #app{display:flex;min-height:100vh;min-height:100dvh}
 .content{flex:1;margin-left:var(--sidebar);min-width:0;display:flex;flex-direction:column}
-main{padding:10px 28px calc(48px + env(safe-area-inset-bottom));flex:1;width:100%;max-width:1480px;margin:0 auto;min-width:0}
+main{padding:10px 28px calc(84px + var(--barra) + env(safe-area-inset-bottom));flex:1;width:100%;max-width:1480px;margin:0 auto;min-width:0}
 
 /* Navegação lateral */
 .sidebar{width:var(--sidebar);background:var(--espresso);color:var(--on-espresso);position:fixed;top:0;bottom:0;left:0;display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top)) 12px calc(8px + env(safe-area-inset-bottom));z-index:20}
@@ -410,9 +410,11 @@ main{padding:10px 28px calc(48px + env(safe-area-inset-bottom));flex:1;width:100
 @media (hover:none){ .sh-find kbd{display:none} }
 
 .bottomnav{display:none}
+/* --bn: altura do menu de baixo do celular (0 quando fica do lado); --nova: altura da barra de atualização, quando há. Quem gruda embaixo soma --barra */
+:root{--bn:0px;--nova:0px;--barra:calc(var(--bn) + var(--nova));--bn-alt:56px;--bn-ic:25px;--bn-txt:12px}
 
 /* iPad em pé: trilho compacto */
-@media (max-width:1000px) and (min-width:701px){
+@media (max-width:1000px) and (min-width:701px) and (min-height:501px){
   :root{--sidebar:98px}
   .sidebar{padding-left:6px;padding-right:6px}
   .sidebar .brand-full,.sidebar .brand{display:none}
@@ -439,19 +441,65 @@ main{padding:10px 28px calc(48px + env(safe-area-inset-bottom));flex:1;width:100
   .sh-find{width:44px;padding:0;justify-content:center;color:var(--text)}
   .sh-find span,.sh-find kbd{display:none}
   .sh-new span{display:none} .sh-new{min-width:44px;padding:8px}
-  main{padding:6px 14px calc(96px + env(safe-area-inset-bottom))}
-  .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line);padding:5px 4px calc(5px + env(safe-area-inset-bottom))}
-  .bottomnav a,.bottomnav button{flex:1;min-width:0;min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:500;color:var(--muted);text-decoration:none;padding:4px 0;border:0;background:none;cursor:pointer}
-  .bottomnav .on{color:var(--primary);font-weight:650}
+  main{padding:6px 14px calc(var(--barra) + 80px + env(safe-area-inset-bottom))}
   .card{padding:16px}
 }
 @media (max-width:560px){ .hide-sm{display:none!important} }
 
-/* iPhone deitado: o topo rola junto e o trilho fica só com o essencial */
-@media (max-height:500px) and (min-width:641px){
-  .topbar:not(:has(.pac-id)){position:static;padding-top:calc(6px + env(safe-area-inset-top));padding-bottom:6px}
-  .sidebar .mark{display:none} .side-foot,.side-foot *{font-size:0}
+/* ===== Tamanho dos botões do menu em cada aparelho =====
+   celular em pé: barra embaixo | celular deitado: a mesma barra, do lado | tablet em pé: trilho largo | tablet deitado: menu com botões altos | computador: compacto */
+.bottomnav a,.bottomnav button{flex:1;min-width:0;min-height:var(--bn-alt);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:var(--bn-txt);line-height:1.2;font-weight:550;color:var(--muted);text-decoration:none;padding:3px 0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.bottomnav .ic{width:var(--bn-ic);height:var(--bn-ic);box-sizing:content-box;padding:2px 14px;border-radius:99px}
+.bottomnav .on{color:var(--primary-d);font-weight:650} .bottomnav .on .ic{background:var(--primary-l);color:var(--primary)}
+.bottomnav :is(a,button):active .ic{background:var(--primary-l)}
+@media (max-width:700px){
+  :root{--bn:calc(var(--bn-alt) + 9px)}
+  .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line);padding:4px max(4px,calc((100vw - 620px)/2)) calc(4px + env(safe-area-inset-bottom))}
 }
+@media (max-width:359px){ :root{--bn-alt:52px;--bn-ic:23px;--bn-txt:11px} .bottomnav .ic{padding-inline:10px} }
+/* tablet dividindo a tela, tablet pequeno e celular dobrável aberto */
+@media (min-width:480px) and (max-width:700px) and (min-height:501px){ :root{--bn-alt:66px;--bn-ic:28px;--bn-txt:13.5px} .bottomnav .ic{padding-inline:20px} }
+/* tablet (tela de toque) em pé: trilho */
+@media (min-width:701px) and (max-width:1000px) and (min-height:501px) and (any-pointer:coarse){
+  :root{--sidebar:clamp(106px,13.2vw,122px)}
+  .nav:not(.nav-fix) a{flex-basis:clamp(58px,6.3vh,78px);min-height:50px}
+  .nav a{min-height:clamp(58px,6.3vh,72px);gap:4px;font-size:12px} .nav a .ic{width:26px;height:26px}
+  .nav .nb{right:18px} .nav .badge{font-size:12px;min-width:20px}
+  .side-foot{font-size:11.5px}
+}
+@media (min-width:800px) and (max-width:1000px) and (min-height:501px) and (any-pointer:coarse){ .nav a{font-size:12.5px} }
+/* tablet (tela de toque) deitado, e o de 13" em pé: blocos grandes em duas colunas, para o dedo. Não é o menu do computador */
+@media (min-width:1001px) and (min-height:501px) and (any-pointer:coarse){
+  .nav:not(.nav-fix){display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(58px,clamp(74px,11vh,108px));gap:6px;align-content:start;padding-block:3px 6px}
+  .nav-g{display:none}
+  .nav:not(.nav-fix) a{flex-direction:column;justify-content:center;gap:5px;min-height:0;padding:6px 2px;border-radius:18px;font-size:13.5px;line-height:1.15;text-align:center;letter-spacing:-.01em;background:rgba(255,255,255,.5)}
+  .nav:not(.nav-fix) a .ic{width:28px;height:28px} .nav:not(.nav-fix) a.on{background:#fff;box-shadow:0 0 0 2px var(--primary),0 4px 14px rgba(168,72,107,.18)}
+  [data-theme=dark] .nav:not(.nav-fix) a{background:rgba(255,235,241,.05)} [data-theme=dark] .nav:not(.nav-fix) a.on{background:#4a2b36;box-shadow:0 0 0 2px var(--primary)}
+  .nav:not(.nav-fix) .nb{position:absolute;top:6px;right:14px;margin:0} .nav .badge{font-size:12.5px;min-width:22px}
+  .nav-fix a{min-height:54px;font-size:15.5px;gap:14px} .nav-fix a .ic{width:25px;height:25px} .side-foot button{min-height:40px}
+}
+@media (min-width:1001px) and (min-height:900px) and (any-pointer:coarse){ .nav:not(.nav-fix) a{font-size:14.5px;gap:7px} .nav:not(.nav-fix) a .ic{width:32px;height:32px} .nav-fix a{min-height:60px;font-size:17px} }
+@media (min-width:1001px) and (min-height:501px) and (max-height:680px) and (any-pointer:coarse){ .sidebar :is(.brand-full,.brand){display:none} }
+/* topo, abas, botões e campos acompanham: no tablet, alvos maiores para o dedo, em pé e deitado */
+@media (min-width:701px) and (min-height:501px) and (any-pointer:coarse){
+  .topbar .btn,.sh-find{min-height:50px;font-size:16px} .topbar .btn.icon{min-width:50px}
+  .btn{min-height:48px} .btn.icon{min-width:48px} .btn.sm{min-height:44px;font-size:14.5px} .btn.sm.icon{min-width:44px}
+  :is(.tabs,.op-tabs,.pac-tabs,.pac-subs,.crm-filas,.cfg-nav) a{min-height:52px;font-size:15.5px}
+  .pac-chip:is(button,a),#ptitle .pac-chip:is(button,a){min-height:42px}
+  .seg button{min-height:46px} .chip:is(button,a,label){min-height:44px}
+  input:where(:not([type=checkbox],[type=radio],[type=color],[type=range])),select{min-height:48px}
+}
+/* celular deitado: a barra passa para o lado e o topo rola junto */
+@media (max-height:500px) and (min-width:560px){
+  :root{--bn:0px;--sidebar:calc(76px + env(safe-area-inset-left));--bn-alt:44px;--bn-ic:23px;--bn-txt:11.5px}
+  .sidebar{display:none}
+  .bottomnav{display:flex;flex-direction:column;justify-content:center;position:fixed;top:0;bottom:0;left:0;right:auto;width:var(--sidebar);z-index:20;background:var(--surface);border:0;border-right:1px solid var(--line);padding:calc(4px + env(safe-area-inset-top)) 2px calc(4px + env(safe-area-inset-bottom)) calc(2px + env(safe-area-inset-left))}
+  .bottomnav a,.bottomnav button{flex:0 1 72px;width:100%} .bottomnav .ic{padding:2px 12px}
+  .topbar,main{padding-right:max(14px,env(safe-area-inset-right))} main{padding-bottom:calc(76px + var(--barra) + env(safe-area-inset-bottom))}
+}
+@media (max-height:500px) and (min-width:641px){ .topbar:not(:has(.pac-id)){position:static;padding-top:calc(6px + env(safe-area-inset-top));padding-bottom:6px} }
+/* janela estreita no computador: o trilho cabe sem rolar */
+@media (min-width:701px) and (max-width:1000px) and (min-height:501px) and (max-height:820px) and (not (any-pointer:coarse)){ .sidebar .mark img{height:32px} .nav:not(.nav-fix) a{min-height:38px} .nav a{gap:1px;padding-block:3px} .nav-fix a{min-height:44px} .nav-g{margin-block:3px} }
 /* Janelas */
 .overlay{position:fixed;inset:0;background:rgba(35,24,15,.5);z-index:100;display:flex;align-items:center;justify-content:center;padding:20px;animation:fade .15s}
 .modal{background:var(--surface);border-radius:22px;width:100%;max-width:640px;max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);display:flex;flex-direction:column;box-shadow:var(--shadow-lg);animation:pop .2s cubic-bezier(.2,.8,.3,1);overflow:hidden}
@@ -756,10 +804,10 @@ body .agx-heads .ag-head.today b{color:var(--on-gold)}
 .agx-rasc{align-items:center;flex-wrap:wrap} .agx-rasc .grow{flex:1 1 220px} .agx-rasc .btn{min-height:44px}
 [data-semlote]{flex-wrap:wrap;align-items:center} [data-semlote] .grow{flex:1 1 220px} [data-semlote] .btn{min-height:44px}
 
-.agx-snack{position:fixed;left:calc(50% + var(--sidebar)/2);max-width:calc(100vw - var(--sidebar) - 24px);bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:260;background:#3a2f27;color:#fff;border-radius:14px;padding:6px 8px 6px 18px;display:flex;align-items:center;gap:4px;box-shadow:0 10px 30px rgba(0,0,0,.3);max-width:calc(100vw - 20px);width:max-content;animation:pop .18s}
+.agx-snack{position:fixed;left:calc(50% + var(--sidebar)/2);max-width:calc(100vw - var(--sidebar) - 24px);bottom:calc(22px + var(--barra) + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:260;background:#3a2f27;color:#fff;border-radius:14px;padding:6px 8px 6px 18px;display:flex;align-items:center;gap:4px;box-shadow:0 10px 30px rgba(0,0,0,.3);max-width:calc(100vw - 20px);width:max-content;animation:pop .18s}
 .agx-snack span{margin-right:8px;font-weight:550}
 .agx-snack button{border:0;background:none;color:#f4d19c;font-weight:700;min-height:44px;padding:0 12px;cursor:pointer;white-space:nowrap}
-@media (max-width:900px){ .agx-snack{bottom:calc(84px + env(safe-area-inset-bottom))} }
+
 body:has(#modals .overlay) .agx-snack{bottom:auto;top:calc(12px + env(safe-area-inset-top))} /* com janela aberta, não cobre os botões do rodapé */
 @media print{ .agx-snack{display:none!important} }
 
@@ -1149,7 +1197,7 @@ html:has(.pac-fixo){scroll-padding-top:180px}
 /* iPad em pé: o botão principal fica na primeira linha, à direita */
 @media(min-width:561px) and (max-width:900px){.od-bver .grow,.od-bver .btn.primary{order:1}.od-bver .seg:nth-child(2){order:2}}
 .od-leg span{display:flex;align-items:center;gap:6px}.od-leg i{width:11px;height:11px;border-radius:3px;display:inline-block;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-#odoLupa{position:sticky;bottom:12px;z-index:12}
+#odoLupa{position:sticky;bottom:calc(12px + var(--barra) + env(safe-area-inset-bottom));z-index:12}
 .od-lupa{background:var(--surface);border:1.5px solid var(--primary);border-radius:18px;box-shadow:0 10px 34px rgba(40,25,10,.22);padding:10px 14px 14px;max-width:660px;margin:10px auto 0;display:flex;flex-direction:column;gap:10px}
 .od-lh{display:flex;align-items:center;gap:4px}.od-lh .grow{flex:1;min-width:0}
 .od-ln{font-size:22px;font-variant-numeric:tabular-nums}.od-lnome{color:var(--muted);font-size:14px}
@@ -1173,7 +1221,7 @@ html:has(.pac-fixo){scroll-padding-top:180px}
   .od-tools{margin-bottom:6px}.od-tools button{min-height:62px;padding:4px 3px 3px;gap:1px;font-size:12px;line-height:1.1}.od-tools button span{min-height:26px}
   .od-mini{width:24px;height:24px}.od-mini.alto{width:18px;height:30px}
 }
-@media (max-width:900px){ #odoLupa{bottom:calc(74px + env(safe-area-inset-bottom))} .od-cmp{grid-template-columns:1fr} }
+@media (max-width:900px){ .od-cmp{grid-template-columns:1fr} }
 @media (max-width:640px){
   .od-card{padding:14px 12px}.od-cmp .od-svg{min-width:640px}
   .od-tools{flex-wrap:nowrap;overflow-x:auto;margin:0 -12px 10px;padding:2px 12px 4px;scrollbar-width:none}.od-tools button{flex:0 0 82px}
@@ -1208,7 +1256,7 @@ table.tbl th.right{text-align:right}.pe-abrir{min-height:48px;margin-top:10px}
 .pe-ex{font-size:11px;font-weight:800;fill:#7b3fa6}[data-theme=dark] .od-svg:not(.od-print) .pe-ex{fill:#c79ae6}
 .pe-cur{fill:none;stroke:var(--primary);stroke-width:2.4;pointer-events:none}
 .od-leg i.l1{height:3px;background:#2f8f62;width:18px}.od-leg i.l2{height:3px;background:#d13f3f;width:18px}.od-leg i.l3{height:0;border-top:2px dashed #7a6c5e;width:18px}
-#pePadBox:has(.pe-pad){position:sticky;bottom:10px;z-index:12}
+#pePadBox:has(.pe-pad){position:sticky;bottom:calc(8px + var(--barra) + env(safe-area-inset-bottom));z-index:12}
 .pe-pad{background:var(--surface);border:1.5px solid var(--primary);border-radius:18px;box-shadow:0 10px 34px rgba(40,25,10,.22);padding:8px 14px 10px;margin-top:10px}
 .pe-ph{display:flex;align-items:center}.pe-ph .grow{flex:1}.pe-ph .btn.icon{min-width:44px;min-height:44px}
 .pe-corpo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px}
@@ -1229,7 +1277,7 @@ table.tbl th.right{text-align:right}.pe-abrir{min-height:48px;margin-top:10px}
 .pe-tog .s.on{background:var(--err-l);border-color:var(--err)}.pe-tog .p.on{background:var(--info-l);border-color:var(--info)}
 .pe-dica{margin-top:6px}
 @media (max-width:1000px){ .pe-kpis{grid-template-columns:repeat(3,minmax(0,1fr))} }
-@media (max-width:900px){ #pePadBox:has(.pe-pad){bottom:calc(66px + env(safe-area-inset-bottom))} }
+
 @media (max-width:640px){
   .pe-topo .fld{flex:1 1 40%}.pe-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pe-kpi{padding:7px 10px}
   .pe-pad{padding:2px 8px 8px;margin-inline:-6px}.pe-corpo{grid-template-columns:1fr;gap:8px}.pe-c{min-height:46px}.pe-c b{font-size:18px}.pe-c span{font-size:10px;min-height:0}.pe-sit{gap:5px}.pe-ext{margin-top:6px;flex-wrap:nowrap}.pe-ext button{flex:1 1 0;min-width:0;white-space:normal;line-height:1.2;padding:2px;font-size:11.5px}.pe-tec{gap:5px}.pe-tec button{min-height:46px}.pe-dica{display:none}.pe-med{margin-bottom:6px}.pe-sn button{min-height:70px}
@@ -1834,13 +1882,23 @@ div.op-kpi{cursor:default}
 .cfg-comp td,.cfg-comp th{padding:7px 10px}.cfg-pilha{display:flex;flex-direction:column;gap:13px}.cfg-pronto{text-align:center}.cfg-pronto>.ic{color:var(--ok)}.cfg-pronto p{margin:6px 0}
 @media (max-width:1000px){.cfg{grid-template-columns:232px minmax(0,1fr);gap:16px}.cfg-nav small{display:none}.cfg-nav a{min-height:48px}}
 @media (max-width:699px){.cfg{display:block}.cfg:not(.cfg-dentro) .cfg-pain,.cfg-dentro .cfg-nav{display:none}.cfg-nav{position:static}.cfg-nav small{display:block}.cfg-nav a{min-height:60px}.cfg-nav a.on{background:none;color:var(--text)}.cfg-nav a.on .ic{color:var(--muted)}.cfg-nav a>.ic:first-child{color:var(--primary)!important}.cfg-volta{display:inline-flex;align-items:center;gap:6px;min-height:44px;text-decoration:none;font-weight:600}.cfg-pain{gap:12px}.cfg-pain>header{min-height:0}.cfg-pain>header h2{display:none}.cfg-op{grid-template-columns:1fr}.cfg-logos button{flex-basis:108px}.cfg-ativ>div{flex-direction:column;gap:1px}}
+/* barra de atualização: destacada, em toda a largura, acima do menu do celular */
+#cfg-nova:empty{display:none}
+#cfg-nova{position:fixed;z-index:19;left:var(--sidebar);right:0;bottom:calc(var(--bn) + var(--bn-pe,0px));padding:8px max(14px,env(safe-area-inset-right)) calc(8px + var(--nv-pe,env(safe-area-inset-bottom))) 18px;display:flex;align-items:center;gap:12px;min-height:64px;color:#fff;background:linear-gradient(100deg,#8a3558,#a8486b 60%,#7b5282);box-shadow:0 -6px 24px rgba(94,36,58,.25);animation:nova .35s ease-out}
+#cfg-nova>.ic{flex:none} #cfg-nova span{flex:1;min-width:0;line-height:1.3;font-size:15px} #cfg-nova span b{display:block}
+#cfg-nova .btn{flex:none;min-height:48px;background:#fff;border-color:#fff;color:#7d2f4e;font-weight:700;font-size:15.5px;box-shadow:0 2px 10px rgba(60,15,35,.25)} #cfg-nova .btn:focus-visible{outline-color:#fff}
+@media (max-width:700px){ #cfg-nova{--bn-pe:env(safe-area-inset-bottom);--nv-pe:0px;padding-left:14px} #cfg-nova span{font-size:14px} #cfg-nova small,#cfg-nova>.ic{display:none} #cfg-nova .btn{padding-inline:14px} }
+@media (max-height:500px) and (min-width:560px){ #cfg-nova{--bn-pe:0px;--nv-pe:env(safe-area-inset-bottom);min-height:56px;padding-block:4px calc(4px + env(safe-area-inset-bottom))} }
+@media (max-width:359px){ #cfg-nova span{display:none} #cfg-nova .btn{flex:1} }
+@media print{ #cfg-nova{display:none} }
+@keyframes nova{from{transform:translateY(100%)}}
 /* indicador e avisos */
 .cfg-st{display:inline-flex;align-items:center;gap:8px;border:0;background:none;font-size:13px;color:inherit;padding:4px 0;min-height:44px;cursor:pointer;text-align:left}
 span.cfg-st{min-height:0;cursor:default;font-size:15px;font-weight:600}
 .cfg-st i{width:9px;height:9px;border-radius:50%;background:var(--muted);flex-shrink:0}.cfg-st.ok i{background:#3fae7a}.cfg-st.warn i{background:#e0992f}.cfg-st.err i{background:#e2574c}.cfg-st.sync i{background:#d9a862;animation:cfgp 1s infinite alternate}@keyframes cfgp{to{opacity:.25}}
-#cfg-avisos{position:fixed;z-index:60;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;width:min(440px,calc(100vw - 28px));pointer-events:none}
+#cfg-avisos{position:fixed;z-index:60;right:18px;bottom:calc(18px + var(--barra) + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;width:min(440px,calc(100vw - 28px));pointer-events:none}
 .cfg-aviso{pointer-events:auto;display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--info);border-radius:14px;box-shadow:var(--shadow-lg,var(--shadow));padding:8px 8px 8px 13px;font-size:14px}.cfg-aviso span{flex:1}.cfg-aviso.err{border-left-color:var(--err)}.cfg-aviso.warn{border-left-color:var(--warn)}.cfg-aviso .btn{min-height:44px}.cfg-aviso>.ic{color:var(--muted)}.cfg-aviso .btn.icon{min-width:44px}
-@media (max-width:900px){#cfg-avisos{right:14px;bottom:calc(80px + env(safe-area-inset-bottom))}}
+@media (max-width:900px){#cfg-avisos{right:14px}}
 .cfg-conf{border:1px solid var(--line);border-radius:13px;padding:12px;margin:10px 0}.cfg-conf-h{display:flex;gap:10px;justify-content:space-between;align-items:baseline}.cfg-dif{background:var(--surface2);border-radius:10px;padding:10px;margin-top:8px;font-size:14px;overflow-wrap:anywhere}.cfg-dif .btn{margin-top:8px;min-height:44px}.cfg-fila{cursor:default}.cfg-fila .t,.cfg-fila .s{white-space:normal}
 .cfg-uso{height:8px;border-radius:5px;background:var(--surface2);border:1px solid var(--line);overflow:hidden;margin:8px 0 4px}.cfg-uso i{display:block;height:100%;background:var(--primary)}
 /* entrada na nuvem */
@@ -1887,9 +1945,17 @@ span.cfg-st{min-height:0;cursor:default;font-size:15px;font-weight:600}
 .as-f{flex-shrink:0;display:flex;gap:8px;padding:10px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--surface)}
 .as-f input{flex:1;min-width:0;min-height:48px;font-size:16px;border-radius:24px;padding:0 18px} .as-f .btn{min-width:48px;min-height:48px;border-radius:50%}
 .teclado .as-f{padding-bottom:10px}
-.sh-ass{min-height:44px}
-@media (max-width:700px){ .modal.ass{height:92dvh} .as-l{padding:14px 14px 6px} .sh-ass span{display:none} .sh-ass{min-width:44px;padding:8px} .teclado .modal.ass{height:100%} }
-@media (max-width:400px){ .topbar:has(.sh-volta) .sh-ass{display:none} }
+/* ícone flutuante (43b-flutuante.js): discreto até ser tocado; fica abaixo dos teclados e avisos da tela e acima do conteúdo */
+.sh-ass{--t:54px;position:fixed;z-index:11;width:var(--t);height:var(--t);padding:0;border:0;border-radius:50%;display:grid;place-items:center;color:#fff;background:linear-gradient(140deg,#c4638c 0%,#a1426a 48%,#6f4a86 100%);box-shadow:0 0 0 2px rgba(255,255,255,.75),0 8px 22px rgba(94,36,58,.32);opacity:.5;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;transition:opacity .25s,transform .15s,left .22s,top .22s;scroll-margin:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.sh-ass .ic{width:56%;height:56%;pointer-events:none}
+.sh-ass.viva,.sh-ass:focus-visible,.sh-ass:active{opacity:1} @media (hover:hover){ .sh-ass:hover{opacity:1} }
+.sh-ass.leva{opacity:1;cursor:grabbing;transform:scale(1.1);transition:opacity .15s,transform .15s}
+[data-theme=dark] .sh-ass{box-shadow:0 0 0 2px rgba(255,235,241,.35),0 8px 22px rgba(0,0,0,.5)}
+.teclado .sh-ass{visibility:hidden}
+@media (min-width:701px) and (min-height:501px) and (any-pointer:coarse){ .sh-ass{--t:64px} }
+@media (max-width:359px),(max-height:500px){ .sh-ass{--t:50px} }
+@media print{ .sh-ass{display:none} }
+@media (max-width:700px){ .modal.ass{height:92dvh} .as-l{padding:14px 14px 6px} .teclado .modal.ass{height:100%} }
 /* conversa por voz (44-voz.js) */
 .as-f[hidden],.as-v[hidden]{display:none}
 .as-f:has(input:not(:placeholder-shown)) .as-fala,.as-f:has(.as-fala):has(input:placeholder-shown) .as-env{display:none}
@@ -2123,6 +2189,7 @@ const ICONS = {
   som: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>',
   mudo: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5"/>',
   teclado: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
+  ia: '<path fill="currentColor" stroke="none" d="M10 4.2c.5 0 .8.3.9.8.8 3.9 2.2 5.3 6.1 6.1.5.1.8.4.8.9s-.3.8-.8.9c-3.9.8-5.3 2.2-6.1 6.1-.1.5-.4.8-.9.8s-.8-.3-.9-.8C8.300 15.100 6.900 13.700 3 12.900c-.5-.1-.8-.4-.8-.9s.3-.8.8-.9c3.900-.8 5.300-2.200 6.100-6.100.1-.5.4-.8.9-.8z"/><path fill="currentColor" stroke="none" d="M18.700 2c.3 0 .5.2.6.5.3 1.300.9 1.900 2.200 2.200.3.1.5.3.5.6s-.2.5-.5.6c-1.300.3-1.900.9-2.200 2.200-.1.3-.3.5-.6.5s-.5-.2-.6-.5c-.3-1.300-.9-1.900-2.200-2.200-.3-.1-.5-.3-.5-.6s.2-.5.5-.6c1.300-.3 1.900-.9 2.200-2.200.1-.3.3-.5.6-.5z"/><circle cx="19" cy="19.300" r="1.500" fill="currentColor" stroke="none"/>',
   assist: '<path d="M4 5.5h16v11H11l-4.5 3.5V16.5H4z"/><path d="M12 8l.9 2.1L15 11l-2.1.9L12 14l-.9-2.1L9 11l2.1-.9z"/>',
   sparkles: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
   heart: '<path d="M12 20s-7.5-4.6-9.3-9.2C1.4 7.4 3.6 4 7 4c2 0 3.5 1.1 5 3 1.5-1.9 3-3 5-3 3.4 0 5.6 3.4 4.3 6.8C19.5 15.4 12 20 12 20z"/>',
@@ -2180,12 +2247,15 @@ const DB = {
       r.onsuccess = () => {
         this.db = r.result; res();
         this.db.onversionchange = () => { this.db.close(); location.reload(); }; // outra aba abriu uma versão mais nova
-        this.db.onclose = () => { this.open().catch(() => {}); }; // o iPad às vezes derruba o banco em segundo plano
+        this.db.onclose = () => { this.reabre(); }; // o iPad às vezes derruba o banco em segundo plano
       };
       // app antigo em cache com banco mais novo: abre na versão que existir
       r.onerror = () => r.error?.name === 'VersionError' && versao ? this.open(null).then(res, rej) : rej(r.error);
     });
   },
+  // a ligação com o banco do aparelho caiu (comum no iPad ao voltar de outro app): abre outra, sem recarregar a tela
+  caiu: e => /InvalidStateError|UnknownError/.test(e?.name || '') || /indexed ?database|indexeddb|database connection|connection is clos/i.test(e?.message || ''),
+  reabre() { return this._reabre ||= this.open().then(() => true, () => false).finally(() => { this._reabre = null; }); },
   req(r) { return new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
   done(tx) { return new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); }); },
   async loadAll() { for (const c of COLS) this.cache[c] = LAZY.includes(c) ? [] : await this.req(this.db.transaction(c).objectStore(c).getAll()); this.cache.products.forEach(p => Lote.inicia(p)); },
@@ -3361,11 +3431,14 @@ const Cloud = {
     try {
       const r = await this.ciclo({ forcar });
       if (r) { if (r.n) afterRemoteChange(r.cfg); this.lastOk = new Date().toISOString(); localStorage.setItem('cs_ok', this.lastOk); await this.arruma(); await this.marcaVisto(); await Fichas.receber().catch(e => console.warn('fichas', e.message)); }
-      this.erro = ''; this.setStatus('ok');
-    } catch (e) { console.warn('sync', e.message); this.erro = this.semEspaco(e) ? 'cheio' : e.cod === 'PERMISSION_DENIED' ? 'PERMISSION_DENIED' : e.message; this.setStatus(e.cota ? 'cota' : e.rede ? 'offline' : 'erro'); }
+      this.erro = ''; this._erroN = 0; this.setStatus('ok');
+    } catch (e) { console.warn('sync', e.message); if (DB.caiu(e)) await DB.reabre(); if (!e.rede && !e.cota) { this._erroN = (this._erroN || 0) + 1; this.anota(e); if (this._erroN < 3) this.soon(this._erroN * 4000); } this.erro = this.semEspaco(e) ? 'cheio' : e.cod === 'PERMISSION_DENIED' ? 'PERMISSION_DENIED' : e.message; this.setStatus(e.cota ? 'cota' : e.rede ? 'offline' : 'erro'); }
     finally { this.busy = false; this.contar(); if (this.again) { this.again = false; this.soon(800); } }
   },
 
+  // últimas falhas, para saber o motivo depois que passou (só neste aparelho; sem dados de paciente)
+  falhas() { try { const l = JSON.parse(localStorage.getItem('cs_sync_falhas')); return Array.isArray(l) ? l : []; } catch { return []; } },
+  anota(e) { try { localStorage.setItem('cs_sync_falhas', JSON.stringify([...this.falhas(), { em: new Date().toISOString(), m: String(e.cod || e.name || '').slice(0, 40) + (e.status ? ' ' + e.status : ''), t: String(e.message || '').replace(/projects\/\S+/g, '').slice(0, 120) }].slice(-5))); } catch {} },
   /* ---------- indicador ---------- */
   situacao() {
     const n = this.pendentes, p = n ? `${n} ${n > 1 ? 'alterações' : 'alteração'} para enviar` : '', h = this.lastOk ? new Date(this.lastOk).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
@@ -3376,6 +3449,7 @@ const Cloud = {
     if (this.status === 'offline' || !navigator.onLine) return ['warn', p ? `Sem internet · ${p}` : 'Sem internet'];
     if (this.status === 'cota') return ['warn', p ? `Limite de hoje da nuvem · ${p}` : 'Limite de hoje da nuvem atingido'];
     if (this.erro === 'cheio' || this._cheioEm && this.meta.refazer?.length) return ['warn', `Memória deste aparelho cheia${p ? ' · ' + p : ''}`];
+    if (this.status === 'erro' && this._erroN < 3) return ['sync', p ? `Tentando de novo · ${p}` : 'Tentando de novo…']; // falha passageira: só vira aviso na terceira seguida
     if (this.status === 'erro') return ['err', p ? `Falha no envio · ${p}` : 'Falha ao sincronizar'];
     if (n) return ['warn', p];
     return ['ok', `Tudo salvo na nuvem${h ? ' · ' + h : ''}`];
@@ -3394,7 +3468,7 @@ const Cloud = {
     if (this.status === 'cota' && this.sess) a.push(['warn', 'cota', 'O limite gratuito da nuvem foi atingido por hoje. Tudo fica guardado aqui e segue sozinho mais tarde.', 'Ver', 'Cloud.painel()']);
     else if (parado && this.sess) a.push(['warn', 'parado', `${this.pendentes} ${this.pendentes > 1 ? 'alterações aguardam' : 'alteração aguarda'} envio há mais de uma hora.`, 'Ver', 'Cloud.painel()']);
     if (this.conflitos) a.push(['info', 'conf' + this.conflitos, `${this.conflitos} ${this.conflitos > 1 ? 'registros mudaram' : 'registro mudou'} em dois aparelhos ao mesmo tempo. Confira.`, 'Conferir', 'Cloud.painel()']);
-    if (this.temNova) a.push(['info', 'nova', 'Nova versão disponível.', 'Atualizar', 'Atualizador.aplicar()']);
+    Atualizador.barra();
     const ver = a.filter(x => x[0] === 'err' || !this._vistos?.has(x[1])), h = ver.map(([c, k, m, b, f]) => `<div class="cfg-aviso ${c}">${icon(c === 'info' ? 'refresh' : 'alert', 18)}<span>${m}</span><button type="button" class="btn sm" onclick="${f}">${b}</button>${c === 'err' ? '' : `<button type="button" class="btn sm ghost icon" aria-label="Dispensar" onclick="(Cloud._vistos||=new Set()).add('${k}');Cloud.avisos()">${icon('x', 16)}</button>`}</div>`).join('');
     if (el._h !== h) { el._h = h; el.innerHTML = h; }
   },
@@ -3432,7 +3506,7 @@ const Cloud = {
     const nomes = await Promise.all(fila.slice(0, 40).map(f => f.del ? '' : f.col === 'photos' ? DB.req(DB.db.transaction('photos').objectStore('photos').get(f.oid)) : DB.get(f.col, f.oid)));
     const m = UI.modal({ title: 'Sincronização', body: `<div class="cfg-sit"><span class="cfg-st ${c}"><i></i><span>${esc(t)}</span></span>${this.erro && this.status === 'erro' ? `<div class="small muted">${/PERMISSION_DENIED|insufficient permissions/i.test(this.erro) ? this.ad.negado : this.erro === 'cheio' ? '' : 'Resposta: ' + esc(this.erro)}</div>` : ''}${this.erro === 'cheio' || this._cheioEm && this.meta.refazer?.length ? `<div class="alert warn mt">${icon('alert')}<div><b>A memória deste aparelho está cheia.</b> O que você faz aqui continua indo para a nuvem, mas parte do que vem dos outros aparelhos não coube e não aparece aqui ainda. Libere espaço no aparelho e toque em “Sincronizar agora”.</div></div>` : this.meta.refazer?.length ? `<div class="alert warn mt">${this.meta.refazer.length} ${this.meta.refazer.length > 1 ? 'registros da nuvem chegaram incompletos' : 'registro da nuvem chegou incompleto'}. O app vai tentar de novo na próxima sincronização.</div>` : ''}${this.on() ? `<div class="cfg-uso"><i style="width:${Math.max(1, Math.min(100, uso / this.ad.ESPACO * 100)).toFixed(1)}%"></i></div><div class="small muted">Espaço usado na nuvem: cerca de ${cfgTam(uso)} de ${this.ad.espacoTxt}</div>` : ''}${this.desconhecidas ? '<div class="alert warn mt">Há informações gravadas por uma versão mais nova do app. Elas estão guardadas na nuvem: atualize este aparelho para vê-las.</div>' : ''}</div>
       ${escondidas ? `<div class="alert info mt">${icon('refresh')}<div>${escondidas > 1 ? `${escondidas} registros mudaram` : 'Um registro mudou'} em dois aparelhos ao mesmo tempo. A dentista confere ao entrar com a senha dela.</div></div>` : ''}${conf.length ? `<div class="sec-t">Alterações para conferir (${conf.length})</div><p class="small muted">O mesmo registro foi mexido em dois aparelhos. As mudanças foram juntadas; confira só o que está abaixo.</p>${cHtml}` : ''}
-      <div class="sec-t mt">Aguardando envio (${fila.length + this._falhas.size})</div>${fila.length || this._falhas.size ? `<div class="list">${[...this._falhas.values()].map(f => `<div class="li cfg-fila"><div class="grow"><div class="t">${esc(cap(SYNC_NOMES[f.c]?.[0] || f.c))}</div><div class="s err-t">Ainda não foi salva no aparelho</div></div></div>`).join('')}${fila.slice(0, 40).map((f, i) => `<div class="li cfg-fila"><div class="grow"><div class="t">${f.del ? 'Exclusão de ' + esc(SYNC_NOMES[f.col]?.[0] || f.col) : esc(cap(SYNC_NOMES[f.col]?.[0] || f.col)) + (this.rotulo(f.col, nomes[i]) ? ': ' + esc(this.rotulo(f.col, nomes[i])) : '')}</div><div class="s">${new Date(f.t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}${f.erro ? ` · <span class="err-t">recusado pelo servidor (${esc(f.erro).slice(0, 80)})</span>` : ''}</div></div></div>`).join('')}</div>${fila.length > 40 ? `<div class="small muted">e mais ${fila.length - 40}</div>` : ''}<p class="small muted">Tudo isto já está guardado neste aparelho e segue para a nuvem assim que houver internet.</p>` : `<p class="small muted">${this._falhas.size ? '' : 'Nada pendente. Os outros aparelhos já podem ver tudo.'}</p>`}`,
+      <div class="sec-t mt">Aguardando envio (${fila.length + this._falhas.size})</div>${fila.length || this._falhas.size ? `<div class="list">${[...this._falhas.values()].map(f => `<div class="li cfg-fila"><div class="grow"><div class="t">${esc(cap(SYNC_NOMES[f.c]?.[0] || f.c))}</div><div class="s err-t">Ainda não foi salva no aparelho</div></div></div>`).join('')}${fila.slice(0, 40).map((f, i) => `<div class="li cfg-fila"><div class="grow"><div class="t">${f.del ? 'Exclusão de ' + esc(SYNC_NOMES[f.col]?.[0] || f.col) : esc(cap(SYNC_NOMES[f.col]?.[0] || f.col)) + (this.rotulo(f.col, nomes[i]) ? ': ' + esc(this.rotulo(f.col, nomes[i])) : '')}</div><div class="s">${new Date(f.t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}${f.erro ? ` · <span class="err-t">recusado pelo servidor (${esc(f.erro).slice(0, 80)})</span>` : ''}</div></div></div>`).join('')}</div>${fila.length > 40 ? `<div class="small muted">e mais ${fila.length - 40}</div>` : ''}<p class="small muted">Tudo isto já está guardado neste aparelho e segue para a nuvem assim que houver internet.</p>` : `<p class="small muted">${this._falhas.size ? '' : 'Nada pendente. Os outros aparelhos já podem ver tudo.'}</p>`}${this.falhas().length ? `<details class="mt"><summary class="small muted">Falhas recentes neste aparelho</summary>${this.falhas().reverse().map(f => `<div class="small muted">${new Date(f.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · ${esc(f.m)} ${esc(f.t)}</div>`).join('')}</details>` : ''}`,
       actions: [{ label: 'Fechar', cls: 'ghost' }, ...(this.on() ? [{ label: 'Sincronizar agora', cls: 'primary', icon: 'refresh', onClick: () => { setTimeout(() => this.sync({ forcar: true }), 50); } }] : this.enabled() ? [{ label: 'Entrar na nuvem', cls: 'primary', onClick: () => { Gate.show(); } }] : [])] });
     const muda = async (id, f) => { const t2 = DB.db.transaction('conflitos', 'readwrite'), s = t2.objectStore('conflitos'); f ? s.put(f) : s.delete(id); await DB.done(t2); await this.contar(); UI.close(m); this._vistos?.clear(); if (await DB.req(DB.db.transaction('conflitos').objectStore('conflitos').count())) this.painel(); refresh(); };
     m.addEventListener('click', async e => {
@@ -4491,7 +4565,7 @@ Pages.agenda = {
   },
   after() {
     const w = $('#agWrap'); if (!w) return;
-    const baixo = innerWidth <= 900 ? 84 : 16;
+    const baixo = barraAlt() ? barraAlt() + 22 : innerWidth <= 900 && innerHeight > 500 ? 84 : 16;
     w.style.maxHeight = Math.max(380, innerHeight - (w.getBoundingClientRect().top + scrollY) - baixo) + 'px';
     const chave = state.agView + (state.agView === 'dia' ? state.agDate : Agenda.weekDays(state.agDate)[0]);
     if (Agenda._chave === chave && !Agenda._ir) { w.scrollTop = Agenda._top || 0; w.scrollLeft = Agenda._left || 0; }
@@ -6333,13 +6407,13 @@ const Anam = {
     this.st = { pid, paciente, doPac, priv, i: 0, r: clone(base.r || {}), meds: clone(ras ? base.meds || [] : priv ? [] : this.meds(p.anamnese)), obs: base.obs || '', rasc: ras?.em || '', sig: '', aviso: '', insistiu: -1, mudou: false,
       base: ras ? ras.base ?? (ras.em < agora ? '?' : agora) : agora, toc: { ...(ras?.toc || {}) }, ant: ras?.ant || (branco && rp && !rp.priv ? { data: Tranca.dia(rp.em), r: rp.r, meds: rp.meds } : null), ini: doPac && ras && ras === rp ? { data: Tranca.dia(rp.em), r: clone(rp.r || {}), meds: clone(rp.meds || []) } : null };
     this.el = document.createElement('div'); this.el.className = 'an-tela'; this.el.setAttribute('role', 'dialog'); this.el.setAttribute('aria-label', 'Anamnese'); document.body.appendChild(this.el);
-    limpaPapel(); ['#app', '#modals', '#cfg-avisos'].forEach(s => { const e = $(s); if (e) e.inert = true; }); // o que está atrás não recebe toque nem teclado
+    limpaPapel(); ['#app', '#modals', '#cfg-avisos', '#cfg-nova'].forEach(s => { const e = $(s); if (e) e.inert = true; }); // o que está atrás não recebe toque nem teclado
     this._tecla = e => { if (e.key === 'Escape' || ((e.metaKey || e.ctrlKey) && !/^[acvxz]$/i.test(e.key))) { e.stopImmediatePropagation(); e.preventDefault(); } };
     window.addEventListener('keydown', this._tecla, true);
     this.el.addEventListener('click', e => this.clique(e)); this.el.addEventListener('input', e => this.digita(e)); this.el.addEventListener('submit', e => { e.preventDefault(); this.tentarSair(); });
     paciente ? this.boasVindas() : this.draw();
   },
-  fechar() { clearTimeout(this._rt); clearInterval(this._esp); if (this.el) { this.el.remove(); this.el = null; } window.removeEventListener('keydown', this._tecla, true); ['#app', '#modals', '#cfg-avisos'].forEach(s => { const e = $(s); if (e) e.inert = false; }); },
+  fechar() { clearTimeout(this._rt); clearInterval(this._esp); if (this.el) { this.el.remove(); this.el = null; } window.removeEventListener('keydown', this._tecla, true); ['#app', '#modals', '#cfg-avisos', '#cfg-nova'].forEach(s => { const e = $(s); if (e) e.inert = false; }); },
   entregar(pid) {
     const pin = !!S().pin, p = pac(pid);
     UI.modal({ title: 'Entregar o aparelho ao paciente', size: 'sm', body: `<p style="margin-top:0"><b>${esc(p.nome)}</b> vai ver somente as perguntas da anamnese, em tela cheia. Agenda, fichas e valores ficam escondidos.</p>
@@ -12758,12 +12832,11 @@ function buildShell() {
     ${Perfil.podeTela('config') ? `<div class="nav nav-fix"><a href="#/config" data-nav="config">${icon('settings')}<span>Configurações</span></a></div>` : '<div class="nav-fix"></div>'}<div class="sh-quem"></div><div class="side-foot" data-sync></div></aside>
   <div class="content"><header class="topbar">${c.logo ? `<img class="mlogo" src="${esc(c.logo)}" alt="">` : ''}<h1 id="ptitle"></h1>
     <button class="sh-find" onclick="Busca.abrir()" aria-label="Buscar paciente, tela ou ação">${icon('search', 19)}<span>Buscar paciente, tela ou ação</span><kbd>${mac ? '⌘' : 'Ctrl'} K</kbd></button>
-    <button class="btn sh-ass" onclick="Ass.abrir()" aria-label="Assistente">${icon('assist', 20)}<span>Assistente</span></button>
     <button class="btn sh-new" onclick="App.quickAdd()" aria-label="Novo cadastro">${icon('plus')}<span>Novo</span></button></header>
     <main id="main" tabindex="-1"></main></div>
-  <nav class="bottomnav" aria-label="Menu">${BOTTOM.map(k => { const [, l, ic] = navItens().find(n => n[0] === k); return `<a href="#/${k}" data-nav="${k}">${icon(ic, 23)}<span>${l}</span></a>`; }).join('')}<button onclick="App.moreMenu()" data-nav="_more">${icon('menu', 23)}<span>Mais</span></button></nav>`; Perfil.pintar();
+  <nav class="bottomnav" aria-label="Menu">${BOTTOM.map(k => { const [, l, ic] = navItens().find(n => n[0] === k); return `<a href="#/${k}" data-nav="${k}">${icon(ic, 23)}<span>${l}</span></a>`; }).join('')}<button onclick="App.moreMenu()" data-nav="_more">${icon('menu', 23)}<span>Mais</span></button></nav><button type="button" class="sh-ass" aria-label="Assistente" title="Assistente: toque para abrir, arraste para mudar de lugar">${icon('ia', 30)}</button>`; Perfil.pintar(); Flut.liga();
 }
-App.moreMenu = () => UI.modal({ title: 'Menu', size: 'sm', body: `${Perfil.ativo() ? `<div class="sh-quem" onclick="event.target.closest('button')&&UI.close()">${Perfil.linha()}</div>` : ''}<div class="sheet-menu"><a href="javascript:void 0" onclick="UI.close();Ass.abrir()">${icon('assist')}<span style="flex:1">Assistente</span>${icon('right', 16)}</a>${navGrupos(navItens().filter(n => !BOTTOM.includes(n[0])), ([k, l, ic]) => `<a href="#/${k}" onclick="UI.close()">${icon(ic)}<span style="flex:1">${l}</span>${navBadge(k)}${icon('right', 16)}</a>`, 'grp')}</div><div class="small muted mt" data-sync></div>`, onOpen: () => Cloud.setStatus() });
+App.moreMenu = () => UI.modal({ title: 'Menu', size: 'sm', body: `${Perfil.ativo() ? `<div class="sh-quem" onclick="event.target.closest('button')&&UI.close()">${Perfil.linha()}</div>` : ''}<div class="sheet-menu"><a href="javascript:void 0" onclick="UI.close();Ass.abrir()">${icon('ia')}<span style="flex:1">Assistente</span>${icon('right', 16)}</a>${navGrupos(navItens().filter(n => !BOTTOM.includes(n[0])), ([k, l, ic]) => `<a href="#/${k}" onclick="UI.close()">${icon(ic)}<span style="flex:1">${l}</span>${navBadge(k)}${icon('right', 16)}</a>`, 'grp')}</div><div class="small muted mt" data-sync></div>`, onOpen: () => Cloud.setStatus() });
 
 /* ---------- ações rápidas: usadas no botão Novo e na busca. O 5º item é a área que a recepção precisa ter liberada ---------- */
 const ACOES = [
@@ -12934,11 +13007,13 @@ function abasMostra() { $$('#main .tabs').forEach(t => { const on = $('a.on', t)
 document.addEventListener('scroll', e => { if (e.target?.classList?.contains('tabs')) abasBorda(); }, { capture: true, passive: true });
 addEventListener('resize', abasBorda);
 /* ---------- avisos: ficam embaixo, sem cobrir título, abas, menu nem os botões da janela aberta ---------- */
+const menuEmbaixo = () => { const n = $('.bottomnav'); return !!n && n.offsetWidth > n.offsetHeight; };
+const barraAlt = () => { const n = $('.bottomnav'), v = $('#cfg-nova'), q = v?.offsetHeight ? innerHeight - v.offsetTop : 0; return q || (n && n.offsetWidth > n.offsetHeight ? n.offsetHeight : 0); }; // quanto da tela está ocupado embaixo: menu do celular e barra de atualização
 function posAvisos() {
   const t = $('#toasts'); if (!t.firstChild) return; const H = innerHeight, topo = e => { const q = e?.getBoundingClientRect(); return q?.height && q.top < H && q.bottom > 0 ? q.top : H; };
   const m = $('#modals .overlay:last-child > *'); let b = 18;
   if (m) { const f = $('.modal-f', m); const q = m.getBoundingClientRect(), h = t.offsetHeight; if (H - q.bottom < h + 28) b = q.top > h + 28 ? H - q.top + 10 : f ? H - topo(f) + 10 : 18; }
-  else b = Math.max(18, ...$$('.bottomnav,.cfg-aviso,.agx-snack,#odoLupa > *,.pe-pad,.viewer .vt:last-child,.ft-pe').map(e => H - topo(e) + 10));
+  else b = Math.max(18, ...$$((menuEmbaixo() ? '.bottomnav,' : '') + '#cfg-nova,.cfg-aviso,.agx-snack,#odoLupa > *,.pe-pad,.viewer .vt:last-child,.ft-pe').map(e => H - topo(e) + 10));
   t.style.setProperty('--av', Math.round(Math.min(b, H - t.offsetHeight - 14)) + 'px');
 }
 [$('#toasts'), $('#modals')].forEach(e => new MutationObserver(() => { posAvisos(); setTimeout(posAvisos, 320); }).observe(e, { childList: true }));
@@ -13555,6 +13630,49 @@ const Ass = {
 // trocou de pessoa: o que uma deixou pela metade não vale para a outra
 { const f = Perfil.entrar; Perfil.entrar = function (q) { if (q !== this.atual) { Ass.esp = null; Ass.fns = {}; Ass.ult = {}; Ass.fechar(); } return f.call(this, q); }; }
 
+/* ======================= Ícone flutuante do assistente =======================
+   Meio transparente até ser tocado. Arrastar leva para qualquer lado da tela; ao soltar, encosta no lado mais perto e fica guardado neste aparelho.
+   O lugar é guardado como lado + altura relativa, para valer também com a tela virada. Nunca fica em cima do menu nem do topo. */
+const Flut = {
+  CH: 'cs_ass_lugar', M: 10,
+  lugar() { try { const p = JSON.parse(localStorage.getItem(this.CH)); if (/^[edcb]$/.test(p.l) && p.f >= 0 && p.f <= 1) return p; } catch {} return { l: 'd', f: .97 }; }, // e d c b: esquerda, direita, cima, baixo
+  guarda(l, f) { try { localStorage.setItem(this.CH, JSON.stringify({ l, f: +Math.min(1, Math.max(0, f)).toFixed(3) })); } catch {} this.poe(); },
+  b: () => $('.sh-ass'),
+  // onde o ícone pode ficar (canto de cima à esquerda dele): entre o menu, o topo e as bordas
+  area() {
+    const b = this.b(), c = getComputedStyle(b), s = k => parseFloat(c['scrollMargin' + k]) || 0, t = b.offsetWidth, r = e => { const q = e?.getBoundingClientRect(); return q?.width ? q : null; };
+    const lado = r($('.sidebar')) || (menuEmbaixo() ? null : r($('.bottomnav'))), W = document.documentElement.clientWidth, H = innerHeight;
+    const x0 = Math.max(lado ? lado.right : 0, s('Left')) + this.M, y0 = Math.max($('.topbar')?.offsetHeight || 0, s('Top')) + this.M;
+    return { x0, y0, x1: Math.max(x0, W - s('Right') - this.M - t), y1: Math.max(y0, H - (barraAlt() || s('Bottom')) - this.M - t) };
+  },
+  poe() {
+    const b = this.b(); if (!b || this.d?.leva) return; const a = this.area(), { l, f } = this.lugar();
+    b.style.left = Math.round(l === 'e' ? a.x0 : l === 'd' ? a.x1 : a.x0 + f * (a.x1 - a.x0)) + 'px';
+    b.style.top = Math.round(l === 'c' ? a.y0 : l === 'b' ? a.y1 : a.y0 + f * (a.y1 - a.y0)) + 'px';
+  },
+  acende() { const b = this.b(); if (!b) return; b.classList.add('viva'); clearTimeout(this._t); this._t = setTimeout(() => $('#modals .modal.ass') ? this.acende() : this.b()?.classList.remove('viva'), 2500); },
+  solta(x, y) {
+    const a = this.area(), fx = (x - a.x0) / (a.x1 - a.x0 || 1), fy = (y - a.y0) / (a.y1 - a.y0 || 1), [l] = [['e', x - a.x0], ['d', a.x1 - x], ['c', y - a.y0], ['b', a.y1 - y]].sort((p, q) => p[1] - q[1])[0];
+    this.guarda(l, l === 'e' || l === 'd' ? fy : fx);
+  },
+  liga() {
+    const b = this.b(); if (!b) return; this.d = null; let levou = false;
+    b.onclick = () => { if (levou) { levou = false; return; } this.acende(); Ass.abrir(); };
+    b.onpointerdown = e => { if (e.button) return; levou = false; const q = { x: parseFloat(b.style.left) || 0, y: parseFloat(b.style.top) || 0 }; this.d = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - q.x, dy: e.clientY - q.y }; this.acende(); try { b.setPointerCapture(e.pointerId); } catch {} };
+    b.onpointermove = e => {
+      const d = this.d; if (!d || d.id !== e.pointerId) return; if (!d.leva && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) return;
+      if (!d.leva) { d.leva = true; d.a = this.area(); b.classList.add('leva'); } const a = d.a, cabe = (v, m, n) => Math.min(n, Math.max(m, v));
+      d.px = cabe(e.clientX - d.dx, a.x0, a.x1); d.py = cabe(e.clientY - d.dy, a.y0, a.y1); b.style.left = d.px + 'px'; b.style.top = d.py + 'px';
+    };
+    const fim = e => { const d = this.d; if (!d || d.id !== e.pointerId) return; this.d = null; b.classList.remove('leva'); if (!d.leva) return; levou = e.type === 'pointerup'; setTimeout(() => { levou = false; }, 60); this.acende(); this.solta(d.px, d.py); };
+    b.onpointerup = fim; b.onpointercancel = fim; b.ondragstart = () => false; b.oncontextmenu = e => e.preventDefault();
+    b.onkeydown = e => { const { l, f } = this.lugar(), v = l === 'e' || l === 'd', k = { ArrowLeft: v ? ['e', f] : [l, f - .1], ArrowRight: v ? ['d', f] : [l, f + .1], ArrowUp: v ? [l, f - .1] : ['c', f], ArrowDown: v ? [l, f + .1] : ['b', f] }[e.key]; if (k) { e.preventDefault(); this.guarda(...k); } };
+    this._ro?.disconnect(); if (window.ResizeObserver) { this._ro = new ResizeObserver(() => this.poe()); ['.topbar', '.bottomnav', '.sidebar'].forEach(s => $(s) && this._ro.observe($(s))); }
+    this.poe();
+  },
+};
+addEventListener('resize', () => Flut.poe());
+
 /* ======================= VOZ: conversar com o assistente falando =======================
    Um toque no microfone começa a conversa: ouve, faz (43-assistente.js), responde em voz alta e volta a ouvir sozinho, até a pessoa encerrar.
    Falar: só com vozes instaladas no aparelho, para o texto (nomes, valores) não sair daqui.
@@ -13710,12 +13828,19 @@ const Atualizador = {
       const segue = w => w?.addEventListener('statechange', () => { if (w.state === 'installed') avisa(); });
       avisa(); segue(this.reg.installing); this.reg.addEventListener('updatefound', () => segue(this.reg.installing));
       const ver = () => { if (navigator.onLine) this.reg.update().catch(() => {}); };
-      setInterval(ver, 3600e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) ver(); });
+      setInterval(ver, 600e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) ver(); });
     } catch {}
   },
+  // barra destacada embaixo: aparece em todo aparelho que está com a versão anterior aberta e só sai depois de atualizar
+  barra() {
+    let el = $('#cfg-nova'); if (!el) { if (!Cloud.temNova) return; el = document.createElement('div'); el.id = 'cfg-nova'; el.setAttribute('role', 'status'); document.body.appendChild(el); if (window.ResizeObserver) new ResizeObserver(() => this.mede()).observe(el); }
+    const h = !Cloud.temNova ? '' : `${icon('refresh', 24)}<span><b>Nova versão pronta</b><small>Leva alguns segundos. Seus dados continuam como estão.</small></span><button type="button" class="btn" onclick="Atualizador.aplicar()" ${this._quer ? 'disabled' : ''}>${this._quer ? 'Atualizando…' : 'Atualizar o sistema agora'}</button>`;
+    if (el._h !== h) { el._h = h; el.innerHTML = h; this.mede(); }
+  },
+  mede() { const el = $('#cfg-nova'), pe = el && parseFloat(getComputedStyle(el).paddingBottom) - 8 || 0; document.documentElement.style.setProperty('--nova', (el?.offsetHeight ? Math.round(el.offsetHeight - Math.max(0, pe)) : 0) + 'px'); Flut.poe(); },
   aplicar() {
     if (Cloud.ocupado()) return UI.toast('Salve ou feche o que está aberto antes de atualizar.', 'err');
-    this._quer = true; this.reg?.waiting?.postMessage('atualizar'); setTimeout(() => location.reload(), 2500);
+    this._quer = true; this.barra(); this.reg?.waiting?.postMessage('atualizar'); setTimeout(() => location.reload(), 2500);
   },
 };
 /* ======================= Inicialização ======================= */
