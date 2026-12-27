@@ -2,28 +2,33 @@
    Um toque no microfone começa a conversa: ouve, faz (43-assistente.js), responde em voz alta e volta a ouvir sozinho, até a pessoa encerrar.
    Falar: só com vozes instaladas no aparelho, para o texto (nomes, valores) não sair daqui.
    Ouvir: quem transforma a fala em texto é o próprio aparelho/navegador; quando ele não garante que faz isso aqui dentro, a pessoa é avisada antes da primeira vez.
-   O app não grava áudio. O microfone fecha quando: a conversa fecha, o app bloqueia, a tela some, troca a pessoa ou ninguém fala por um tempo. */
+   O app não grava áudio. O microfone fecha quando: a conversa fecha, o app bloqueia, a tela some, troca a pessoa, ninguém fala, a conversa não é com ele, ou passa do tempo (LIMITE, TETO).
+   Falar com ele não adia o bloqueio do app: só o toque adia. Telefone, dívida e saúde saem só na tela, a não ser que peçam para ler. */
 const Voz = {
   on: false, est: '', ouv: '', n: 0, vazias: 0, estranhas: 0, falhas: 0, pedindo: false, link: '', dito: '', local: false,
-  SILENCIO: 1500, ESPERA: 6000, VAZIAS: 3, ESTRANHAS: 3, // depois de 3 falas que não são para ele, fecha o microfone: pode ser conversa com o paciente
+  SILENCIO: 1500, ESPERA: 6000, VAZIAS: 3, ESTRANHAS: 3, LIMITE: 120000, TETO: 420000, ultimo: 0, toque0: 0, guarda: '', // depois de 3 falas que não são para ele, fecha o microfone: pode ser conversa com o paciente
   SR: () => window.SpeechRecognition || window.webkitSpeechRecognition,
   tem() { return !!this.SR(); },
   // o que a pessoa escolheu, neste aparelho: a recepção não herda o "sim" da dentista
   ch: k => 'cs_voz_' + k + (Perfil.recepcao() ? '_r' : ''), g: k => localStorage.getItem(Voz.ch(k)) === '1', p(k, v) { v ? localStorage.setItem(this.ch(k), '1') : localStorage.removeItem(this.ch(k)); },
   // alguns navegadores já entendem português sem mandar o áudio para fora: quando dá, usa isso
-  async veLocal() { try { const S = this.SR(); this.pode = S?.available ? await S.available({ langs: ['pt-BR'], processLocally: true }) : ''; this.local = this.pode === 'available'; } catch { this.local = false; this.pode = ''; } },
+  veLocal() { return this.vendo = this.olha().then(() => this.g('ok') || this.g('ok_aqui') ? this.baixa() : 0); },
+  async olha() { try { const S = this.SR(); this.pode = S?.available ? await S.available({ langs: ['pt-BR'], processLocally: true }) : ''; this.local = this.pode === 'available'; } catch { this.local = false; this.pode = ''; } },
   // o Chrome e o Edge novos baixam o português uma vez; daí em diante ouvem sem internet e sem mandar o áudio para fora
-  async baixa() { try { if (this.pode === 'downloadable' && await this.SR().install({ langs: ['pt-BR'], processLocally: true })) await this.veLocal(); } catch {} },
+  async baixa() { try { if (this.pode === 'downloadable' && await this.SR().install({ langs: ['pt-BR'], processLocally: true })) await this.olha(); } catch {} },
 
   /* ---------- começar e parar ---------- */
   comeca() {
-    if (this.on || !Ass.m?.isConnected || !this.tem()) return; this.falhas = 0;
-    if (!this.g('ok') && !this.local) return Ass.diz('Para ouvir você, este aparelho pode mandar a sua fala para o serviço de voz dele (Apple, Google ou Microsoft), que devolve o texto. O app não grava o áudio. Com paciente na sala, ligue só para falar com ele: tudo o que for dito perto do microfone é ouvido. Evite falar dados de saúde por aqui.' + (this.pode === 'downloadable' ? ' Neste navegador, vou baixar o português uma vez para, depois, ouvir sem mandar nada para fora.' : ''), [{ l: 'Começar', c: 'primary', f: () => { this.log1(); this.p('ok', 1); this.baixa(); this.liga(); } }, { l: 'Agora não', c: 'ghost', f: () => Ass.diz('Tudo bem. Você pode escrever, ou ditar pelo microfone do teclado.') }]);
-    this.liga();
+    if (this.on || !Ass.m?.isConnected || !this.tem()) return; this.falhas = 0; if (this.SR().available && !this.visto) { this.solta(); const f = () => { if (!this.visto) { this.visto = true; this.comeca(); } }; Promise.resolve(this.vendo).then(f, f); setTimeout(f, 2500); return; } // antes de ouvir, sabe se dá para ser só no aparelho
+    if (this.local ? !this.g('ok') && !this.g('ok_aqui') : !this.g('ok')) return this.aviso(); this.liga();
+  },
+  aviso() {
+    const aqui = this.local, sai = 'As respostas saem em voz alta: com alguém na sala, desligue o som. Avise o paciente antes de ligar e pare quando terminar.';
+    return Ass.diz((aqui ? 'Neste aparelho, a sua fala vira texto aqui mesmo, sem ir para fora. O microfone ouve tudo o que for dito perto dele. O app não grava o áudio, só guarda o que você mandar anotar. ' : 'Para ouvir você, este aparelho pode mandar o áudio para o serviço de voz dele (Apple, Google ou Microsoft), inclusive fora do Brasil. Vai tudo o que for dito perto dele, também nomes de pacientes e procedimentos. O app não grava o áudio, só guarda o que você mandar anotar. ') + sai + (!aqui && this.pode === 'downloadable' ? ' Vou tentar baixar o português para este navegador ouvir sem mandar para fora: quando der certo, aparece “Ouvindo só neste aparelho”.' : ''), [{ l: 'Começar', c: 'primary', f: () => { this.log1(); this.p(aqui ? 'ok_aqui' : 'ok', 1); this.baixa(); this.liga(); } }, { l: 'Agora não', c: 'ghost', f: () => Ass.diz('Tudo bem. É só escrever.') }]);
   },
   log1() { const l = Ass.log(); if (l.at(-1)?.eu === 'Começar') l.splice(-2); },
   liga() {
-    this.on = true; this.vazias = this.estranhas = 0; this.p('usa', 1); this.n++; document.activeElement?.blur?.(); this.solta(); Ass.pinta();
+    this.on = true; this.toquei(); this.vazias = this.estranhas = 0; this.p('usa', 1); this.n++; document.activeElement?.blur?.(); this.solta(); Ass.pinta();
     const u = Ass.esp ? '' : Ass.log().length > 1 ? 'Pode falar.' : this.falado(`Oi, ${Perfil.curto()}. Pode falar.`); u ? this.diz(u) : this.ouve();
   },
   // o iPhone e o iPad só deixam o app falar depois de um toque: este som vazio, no toque, libera
@@ -32,16 +37,17 @@ const Voz = {
   cala() { try { window.speechSynthesis?.cancel(); } catch {} },
   surdo() { const r = this.rec; this.rec = null; clearTimeout(this.tSil); clearTimeout(this.tIni); if (r) { r.onresult = r.onend = r.onerror = r.onstart = r.onaudiostart = null; try { r.abort(); } catch {} } },
   teclado() { this.p('usa', 0); this.para(); $('.as-f input', Ass.m)?.focus(); },
-  toque() { if (this.est === 'fala') { this.n++; this.cala(); this.ouve(); } else if (this.est === 'ouve') this.pausa('Toque para falar'); else if (this.est !== 'faz') { this.vazias = this.estranhas = 0; this.falhas = 0; this.solta(); this.ouve(); } },
+  toquei() { this.toque0 = this.ultimo = Date.now(); },
+  toque() { this.toquei(); if (this.est === 'fala') { this.n++; this.cala(); this.ouve(); } else if (this.est === 'ouve') this.pausa('Toque para falar'); else if (this.est !== 'faz') { this.vazias = this.estranhas = 0; this.falhas = 0; this.solta(); this.ouve(); } },
   pausa(t) { this.n++; this.surdo(); this.cala(); this.est = 'pausa'; this.ouv = t || ''; this.pinta(); },
   vivo(n) { return this.on && n === this.n && Ass.m?.isConnected && !Lock.on; },
 
   /* ---------- ouvir ---------- */
   ouve() {
-    if (!this.on) return; if (Lock.on || document.hidden || !Ass.m?.isConnected) return this.para(); this.surdo(); const n = ++this.n; let r, fim = '', meio = '', alts = [], erro = '', abriu = false; this.est = 'ouve'; this.ouv = ''; this.pinta();
+    if (!this.on) return; if (Lock.on || document.hidden || !Ass.m?.isConnected) return this.para(); const ag = Date.now(); if (ag - this.ultimo > this.LIMITE || ag - this.toque0 > this.TETO) return this.pausa('Parei de ouvir. Toque para continuar'); if (!this.local && !this.g('ok')) { this.para(); return this.aviso(); } this.surdo(); this.aberto = false; const n = ++this.n; let r, fim = '', meio = '', alts = [], erro = '', abriu = false; this.est = 'ouve'; this.ouv = ''; this.pinta();
     try { r = this.rec = new (this.SR())(); r.lang = 'pt-BR'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 4; if (this.local) r.processLocally = true; } catch { return this.falhou('nao-abre', n); }
     const acaba = () => { if (n !== this.n) return; clearTimeout(this.tSil); clearTimeout(this.tIni); this.rec = null; r.onend = r.onerror = r.onresult = null; const ruim = erro && !['no-speech', 'aborted'].includes(erro), t = (alts.length ? this.melhor(alts) : fim || (ruim ? '' : meio)).trim(); if (t) { /* caiu no meio da frase: não usa o pedaço */ this.vazias = 0; this.falhas = 0; return this.manda(t); } if (ruim) return this.falhou(erro, n); if (++this.vazias >= this.VAZIAS) return this.pausa('Não ouvi nada. Toque para falar'); setTimeout(() => this.vivo(n) && this.ouve(), 200); };
-    r.onstart = r.onaudiostart = () => { abriu = true; clearTimeout(this.tIni); this.p('ouviu', 1); };
+    r.onstart = r.onaudiostart = () => { abriu = this.aberto = true; clearTimeout(this.tIni); this.p('ouviu', 1); };
     r.onresult = e => {
       if (n !== this.n) return; abriu = true; clearTimeout(this.tIni); fim = meio = ''; const l = [...e.results]; l.forEach(x => { x.isFinal ? fim += x[0].transcript + ' ' : meio += x[0].transcript + ' '; }); alts = l.length === 1 && l[0].isFinal ? [...l[0]].map(a => a.transcript) : []; this.ouv = (fim + meio).trim(); this.pinta(1);
       clearTimeout(this.tSil); this.tSil = setTimeout(() => { if (n !== this.n) return; try { r.stop(); } catch {} setTimeout(() => n === this.n && this.rec === r && (r.onend = null, acaba()), 900); }, this.SILENCIO); // há aparelho que não avisa que a frase acabou
@@ -70,10 +76,12 @@ const Voz = {
     const n = this.n; this.est = 'faz'; this.ouv = t; this.pinta(); t = this.limpa(t); const k = norm(t).replace(/[.,!?]/g, '').trim();
     if (this.FIM.test(k.replace(/^(nao|obrigad[ao]|valeu|ok|certo)[ ,]+/, '')) || /^(obrigad[ao]|valeu) tchau/.test(k)) { const e = Ass.esp; Ass.log().push({ eu: t }); Ass.esp = null; const f = e?.sim ? 'Tudo bem, não mudei nada. Até já!' : 'Até já!'; Ass.diz(f); return this.diz(f, true); }
     if (/^(repet\w+( isso)?|como( e| foi)?|o que( voce (disse|falou))?|nao (ouvi|entendi)( direito)?|fala de novo)( por favor)?$/.test(k) && this.dito) return this.diz(this.dito);
-    const lg = Ass.log(), m = Ass.m; this.pedindo = true; this.link = ''; try { await Ass.recebe(t); } finally { this.pedindo = false; } if (Ass.perdido) { if (++this.estranhas >= this.ESTRANHAS) { this.pausa('Parei de ouvir. Toque para falar'); return; } } else { this.estranhas = 0; Lock.last = Date.now(); }
+    if (this.guarda && /^((sim|pode|agora|entao) )?(pode )?(le|ler|leia|fala|falar|fale|diz|dizer|diga)( (em voz alta|alto|para mim|pra mim|ai|isso))*$/.test(k)) { const g = this.guarda; this.guarda = ''; this.ultimo = Date.now(); return this.diz(g); } this.guarda = '';
+    const lg = Ass.log(), m = Ass.m; this.pedindo = true; this.link = ''; try { await Ass.recebe(t); } finally { this.pedindo = false; } if (Ass.perdido) { if (++this.estranhas >= this.ESTRANHAS) { this.pausa('Parei de ouvir. Toque para falar'); return; } } else if (!Ass.neutro) { this.estranhas = 0; this.ultimo = Date.now(); }
     if (this.link) { const l = this.link; this.link = ''; lg.pop(); Ass.diz('A mensagem está pronta. Toque no botão para abrir o WhatsApp.', [{ l: 'Abrir WhatsApp', c: 'wa', f: () => { window.open(l, '_blank'); Ass.diz('Abri o WhatsApp. Falta você tocar em enviar.'); } }]); } // o aparelho só abre outro app com um toque
-    if (n !== this.n) return; const i = lg.findLastIndex(x => x.eu), r = lg.slice(i + 1); if (!m.isConnected || !this.on) return; this.diz(this.resposta(r));
+    if (n !== this.n) return; const i = lg.findLastIndex(x => x.eu), r = lg.slice(i + 1); if (!m.isConnected || !this.on) return; if (Ass.neutro && !/^(oi|ola|bom|boa|muito|obrigad|valeu)/.test(k)) { lg.splice(i); Ass.pinta(); return this.ouve(); } this.responde(r); // "ok", "certo" soltos: nem responde
   },
+  responde(r) { const x = this.resposta(r); this.guarda = Ass.sig ? x : ''; Ass.sig = false; this.diz(this.guarda ? 'Está na tela. Para eu ler em voz alta, diga: pode ler.' : x); },
   resposta(r) {
     const u = r.at(-1); if (!u) return 'Pronto.'; const e = Ass.esp, x = r.map(y => this.texto(y.h)).join(' '), ops = (u.ops || []).filter(o => !o.ex);
     if (u.ops?.length && u.ops.every(o => o.ex)) return /^Ol/.test(x) ? 'Oi! Pode falar o que você precisa.' : 'Não entendi. Pode falar de outro jeito?'; if (/^Posso fazer isto/.test(x)) return 'Eu mudo preços, marco e remarco consultas, cadastro pacientes, lanço pagamentos e gastos, dou baixa no estoque e anoto tarefas. Os exemplos estão na tela.';
@@ -82,7 +90,7 @@ const Voz = {
   // o que está escrito vira frase para falar
   puro: h => new DOMParser().parseFromString(String(h).replace(/<br>|<\/li>|<\/span>/g, ' $&'), 'text/html').body.textContent.replace(/\s+/g, ' ').trim(),
   texto(h) {
-    const d = new DOMParser().parseFromString(`<div>${h}</div>`, 'text/html').body; d.querySelectorAll('svg').forEach(x => x.remove());
+    const d = new DOMParser().parseFromString(`<div>${h}</div>`, 'text/html').body; d.querySelectorAll('svg,.sg').forEach(x => x.remove()); d.querySelectorAll('small').forEach(x => x.textContent.trim() || x.remove());
     d.querySelectorAll('s').forEach(s => { s.textContent = `de ${s.textContent} para `; }); d.querySelectorAll('ul').forEach(u => { const l = [...u.children]; if (l.length > 6) { l.slice(5).forEach(x => x.remove()); u.insertAdjacentHTML('beforeend', `<li>E mais ${l.length - 5} na tela</li>`); } });
     d.querySelectorAll('li').forEach(x => { const a = x.querySelector('span'), b = x.querySelector('b'); if (a && b) { a.querySelectorAll('small').forEach(s => s.prepend(', ')); a.append(b.textContent.trim() ? ': ' : ''); } x.append('. '); }); d.querySelectorAll('br,p').forEach(x => x.after('. ')); d.querySelectorAll('ul').forEach(x => x.before(' '));
     return this.falado(d.textContent.replace('Orçamentos e horários já marcados não mudam.', ''));
@@ -97,7 +105,7 @@ const Voz = {
   voz() { const l = window.speechSynthesis?.getVoices() || [], pt = l.filter(v => /^pt[-_]br/i.test(v.lang) && v.localService !== false); return { lista: l.length, v: pt.find(v => /luciana|maria|francisca|fernanda|joana/i.test(v.name)) || pt[0] || l.find(v => /^pt/i.test(v.lang) && v.localService !== false) }; },
   // fala e, no fim, volta a ouvir. "acaba" encerra a conversa depois de falar
   diz(t, acaba) {
-    if (!this.on) return; this.surdo(); const n = ++this.n, segue = () => { if (feito) return; feito = true; clearTimeout(w); if (!this.vivo(n)) return; acaba ? this.para() : this.ouve(); }; let feito = false, w; this.dito = t; this.est = 'fala'; this.ouv = ''; this.pinta(); Lock.last = Date.now();
+    if (!this.on) return; this.surdo(); const n = ++this.n, segue = () => { if (feito) return; feito = true; clearTimeout(w); if (!this.vivo(n)) return; acaba ? this.para() : this.ouve(); }; let feito = false, w; this.dito = t; this.est = 'fala'; this.ouv = ''; this.pinta();
     const s = window.speechSynthesis, { v } = this.voz(); if (this.g('mudo') || !s || !v && this.semVoz) { w = setTimeout(segue, 350); return; }
     if (!v) { let x = 0; const ve = () => { if (n !== this.n) return; if (this.voz().v) return this.diz(t, acaba); if (++x > 6) { this.semVoz = true; return segue(); } setTimeout(ve, 200); }; ve(); return; } // a lista de vozes às vezes demora; sem voz instalada, responde só na tela
     s.cancel(); const partes = t.slice(0, 900).replace(/([.?!;])\s+/g, '$1\n').split('\n').filter(x => x.trim()); let i = 0; // em pedaços: há navegador que corta fala comprida
@@ -109,13 +117,14 @@ const Voz = {
   som() { const m = !this.g('mudo'); this.p('mudo', m); if (m && this.est === 'fala') { this.n++; this.cala(); this.ouve(); } this.pinta(); },
   pinta(so) {
     const m = Ass.m; if (!m) return; const b = $('.as-v', m), f = $('.as-f', m); if (!b) return; if (!so) { b.hidden = !this.on; f.hidden = this.on; b.dataset.est = this.est; const s = $('[data-som]', b), mudo = this.g('mudo'); s.innerHTML = icon(mudo ? 'mudo' : 'som', 22); s.setAttribute('aria-label', mudo ? 'Ligar as respostas em voz alta' : 'Responder só na tela'); $('.as-mic', b).setAttribute('aria-label', { ouve: 'Parar de ouvir', fala: 'Interromper e falar' }[this.est] || 'Falar'); }
-    $('p', b).textContent = this.est === 'ouve' ? this.ouv || 'Ouvindo…' : this.est === 'faz' ? this.ouv : this.est === 'fala' ? 'Respondendo… toque para interromper' : this.ouv || 'Toque para falar';
+    $('p', b).textContent = this.est === 'ouve' ? this.ouv || (this.local ? 'Ouvindo só neste aparelho…' : 'Ouvindo…') : this.est === 'faz' ? this.ouv : this.est === 'fala' ? 'Respondendo… toque para interromper' : this.ouv || 'Toque para falar';
   },
 };
 // mensagem pedida por voz: guarda o endereço, e o toque da pessoa abre
 { const f = window.open; window.open = function (u, ...a) { if (Voz.pedindo && /^https:\/\/(wa\.me|api\.whatsapp|web\.whatsapp)/.test(u)) { Voz.link = u; return null; } return f.call(window, u, ...a); }; }
 for (const o of [Lock, Gate]) { const f = o.show; o.show = function (...a) { Voz.para(); return f.apply(this, a); }; }
 { const f = UI.modal; UI.modal = function (o) { if (o?.size !== 'ass') Voz.para(); return f.apply(this, arguments); }; }
+addEventListener('blur', () => { if (Voz.on && Voz.est === 'ouve' && Voz.aberto) Voz.pausa('Toque para falar'); }); // outro app ao lado, no iPad
 addEventListener('hashchange', () => Voz.para());
 document.addEventListener('visibilitychange', () => { if (document.hidden && Voz.on) Voz.pausa('Toque para falar'); });
 addEventListener('pagehide', () => Voz.para());
