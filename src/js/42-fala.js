@@ -7,6 +7,7 @@ const Fala = {
   CT: { cem: 100, cento: 100, duzentos: 200, duzentas: 200, trezentos: 300, trezentas: 300, quatrocentos: 400, quatrocentas: 400, quinhentos: 500, quinhentas: 500, seiscentos: 600, seiscentas: 600, setecentos: 700, setecentas: 700, oitocentos: 800, oitocentas: 800, novecentos: 900, novecentas: 900 },
   // "mil e quatrocentos" vira 1400; "um" e "uma" sozinhos ficam como estão, porque quase sempre são artigo
   numeros(t) {
+    t = t.replace(/\b(um|dois|tres|quatro|cinco|seis|sete|oito|nove) e (?=(?:cem|cento|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos)\b)/g, '$1 mil e '); // "um e quinhentos" é 1.500
     const w = t.split(' '), out = [], val = x => this.CT[x] || this.DZ[x] || this.UN[x] || 0;
     for (let i = 0; i < w.length;) {
       let k = i, tot = 0, cur = 0, lim = 1000, mil = false, viu = false; const pos = x => { const v = val(x); return v && v < lim ? v : mil && /^\d{1,3}$/.test(x || '') && +x < lim ? +x : 0; };
