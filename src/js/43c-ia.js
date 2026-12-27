@@ -21,7 +21,7 @@ const IA = {
     t = t.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, x => poe('Email', x)).replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b|\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g, x => poe(/^\d{2}9\d{8}$/.test(x) ? 'Telefone' : 'Documento', x)).replace(/(?:\+?55 ?)?\(?\b\d{2}\)? ?9? ?\d{4}[- ]?\d{4}\b|\b9?\d{4}[- ]\d{4}\b|\b9\d{8}\b|\b\d(?:[ .-]?\d){7,}\b/g, x => poe('Telefone', x))
       .replace(/\b\d{1,2}(?:[/.-]\d{1,2}[/.-]| de [a-zç]+ de )(\d{4}|\d{2})\b/gi, (x, a) => { const y = +a < 100 ? (+a > 40 ? 1900 : 2000) + +a : +a; return y < new Date().getFullYear() - 1 ? poe('Nascimento', x) : x; });
     const sabe = new Set(), som = new Set(); for (const x of [...DB.all('patients'), ...DB.all('leads')]) for (const w of Fala.toks(norm([x.nome, x.apelido, x.responsavel, x.indicadoPor, x.emergencia].filter(Boolean).join(' ')))) if (w.length > 1 && !Fala.LIG.has(w)) { sabe.add(w); if (Fala.som(w).length > 2) som.add(Fala.som(w)); }
-    const itens = new Set(DB.all('products').flatMap(p => Fala.toks(norm(p.nome)))), W = [...t.matchAll(/\u0001\d+\u0002|[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’]*/g)].map(m => ({ i: m.index, f: m.index + m[0].length, w: m[0], n: norm(m[0]) })), comum = x => Fala.VOC.has(x.n) || this.LIVRES.has(x.n) || Fala.ehProc(x.n) || itens.has(x.n);
+    const itens = new Set(DB.all('products').flatMap(p => Fala.toks(norm(p.nome)))), W = [...t.matchAll(/\u0001\d+\u0002|[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’]*/g)].map(m => ({ i: m.index, f: m.index + m[0].length, w: m[0], n: norm(m[0]) })), comum = x => Fala.VOC.has(x.n) || this.GATILHO.test(x.n) || this.LIVRES.has(x.n) || Fala.ehProc(x.n) || itens.has(x.n);
     let ant = false, gat = false; for (const [i, x] of W.entries()) {
       if (x.w[0] === '\u0001') { ant = gat = false; continue; } const entre = i ? t.slice(W[i - 1].f, x.i) : '', junto = /^ +$/.test(entre), ini = !i || /[.!?\n]/.test(entre), mai = /^[A-ZÀ-Ý]/.test(x.w), lig = Fala.LIG.has(x.n);
       if (!junto) ant = gat = false; const sei = sabe.has(x.n) || this.NOMES.has(x.n) || x.n.length > 3 && som.has(Fala.som(x.n));
@@ -36,13 +36,23 @@ const IA = {
   sistema() {
     const t = todayISO(), rec = Perfil.recepcao();
     return `Você é o assistente de um aplicativo de gestão de consultório de odontologia e harmonização facial, no Brasil. Quem fala é ${rec ? 'a recepção' : 'a dentista'}. Hoje é ${t}, ${fmtDiaSemana(t)}.
-Transforme o pedido em UMA chamada de ferramenta. Fale português simples e curto.
+Transforme cada pedido em uma chamada de ferramenta. Se a pessoa pedir mais de uma coisa, chame uma ferramenta para cada (no máximo 3). Fale português simples e curto.
 Nomes e dados pessoais chegam como códigos ("Paciente 1", "Telefone 1", "Nascimento 1"). Repita o código exatamente, nunca invente nem peça o dado real.
 Prefira "fazer", com frases nestes moldes (uma ação por frase, no máximo 5):
 "Agenda Paciente 1 dia 12/03 às 15h para avaliação" · "Passa Paciente 1 para dia 14/03 às 10h" · "Cancela a consulta de Paciente 1" · "Bloqueia dia 15/03 das 14h às 18h" · "Horário livre dia 13/03" · "Agenda de amanhã" · "Cadastra a paciente Paciente 1, Telefone 1" · "Qual o telefone de Paciente 1?" · "Muda a limpeza de pele para 250" · "Aumenta 10% em toda a odontologia" · "Quanto custa o clareamento?" · "Recebi 300 de Paciente 1 no Pix" · "Gastei 120 com material" · "Quem está devendo?" · "Quanto Paciente 1 deve?" · "Quanto sobrou neste mês?" · "Usei 2 seringas de anestésico" · "Quanto tem de luva?" · "O que está acabando no estoque?" · "Me lembra de pagar o contador dia 10/03" · "Tarefas abertas"
 Use "formulario" para criar algo que as frases não cobrem ou que tem muitos detalhes: a pessoa confere e salva. Use "consultar" para perguntas sobre os dados (contagens, totais, rankings, listas). Use "abrir" para ir a uma tela. Use "responder" só para dúvidas de uso do aplicativo e de administração do consultório, ou quando faltar informação (pergunte uma coisa só).
+Dúvida de como usar: responda só com o que está neste guia. Se não estiver, diga que não tem certeza e sugira olhar a tela mais próxima; nunca invente botão nem passo.
+${this.GUIA}
 Você não vê os dados do consultório: nunca invente números nem diga que fez algo. Não dê dose, diagnóstico, prescrição, conduta clínica nem aconselhamento jurídico: em "responder", diga que essa decisão é da profissional. Nunca apague pacientes nem prontuários.`;
   },
+  // caminhos de verdade no app. Mudou o nome de um botão? Mude aqui também (test/ia.js confere)
+  GUIA: `Botão "Novo" (alto da tela): Agendamento, Paciente, Ficha pelo WhatsApp, Orçamento, Lançar recebimento, Lançar despesa, Bloqueio de horário, Produto, Procedimento.
+Enviar ficha de saúde: "Novo" > "Ficha pelo WhatsApp" > escolher o paciente ou "Para quem ainda não é paciente". O paciente responde pelo link e a resposta cai no app.
+Agenda: "Agendar", "Achar horário livre", "Lista de espera", "Bloquear horário da agenda". Tocar num horário marcado abre confirmar, chegada, atender, remarcar e cancelar.
+Pacientes: "Novo paciente". Na ficha há Resumo, Anamnese, Odonto, Estética, Evolução, Documentos e Financeiro; "Nova evolução" e "Agendar" ficam no alto. Fotos ficam em Evolução; termos, atestados e receitas em Documentos.
+Orçamentos: "Novo orçamento". Financeiro: "Lançar recebimento", "Lançar despesa", A receber, A pagar, Fechar caixa, Taxas e Pix.
+Estoque: "Produto", "Entrada", "Saída", Lista de compras, Inventário. Procedimentos: "Procedimento" cria, "Reajustar preços" muda vários. Tarefas: "Incluir tarefa". Relacionamento: mensagens prontas, interessados, satisfação.
+Configurações: Clínica (dados, logo e assinatura); Agenda e horários; Mensagens (textos do WhatsApp); Documentos (modelos); Conta e segurança (senha do app e da conta); Recepção (acesso separado); Backup ("Arquivo com senha"); Listas (pagamentos e categorias); Avançado.`,
   FORM: { consulta: ['pessoa', 'data', 'hora', 'duracao', 'procedimento', 'valor', 'obs'], paciente: ['nome', 'celular', 'nascimento', 'cpf', 'email', 'instagram', 'profissao', 'origem', 'indicadoPor', 'obs'], receita: ['pessoa', 'descricao', 'valor', 'categoria', 'forma', 'vencimento', 'obs'], despesa: ['descricao', 'valor', 'categoria', 'forma', 'vencimento', 'obs'], orcamento: ['pessoa', 'procedimento', 'validade', 'condicoes', 'obs'], tarefa: ['titulo', 'prazo', 'prioridade', 'responsavel', 'pessoa', 'obs'], produto: ['nome', 'categoria', 'unidade', 'minimo', 'ideal', 'custo', 'fornecedor', 'obs'], procedimento: ['nome', 'categoria', 'preco', 'duracao', 'retornoDias', 'descricao'], fornecedor: ['nome', 'tipo', 'contato', 'celular', 'email', 'obs'], laboratorio: ['pessoa', 'tipo', 'dentes', 'cor', 'material', 'laboratorio', 'custo', 'envio', 'previsao', 'obs'], bloqueio: ['obs', 'data', 'hora', 'fim'], interessado: ['nome', 'celular', 'instagram', 'origem', 'interesse', 'obs'] },
   TELAS: { inicio: 'Início', agenda: 'Agenda', pacientes: 'Pacientes', orcamentos: 'Orçamentos', tarefas: 'Tarefas', financeiro: 'Financeiro', estoque: 'Estoque', procedimentos: 'Procedimentos', laboratorio: 'Laboratório', esterilizacao: 'Esterilização', crm: 'Relacionamento', relatorios: 'Relatórios', config: 'Configurações' },
   ferramentas() {
@@ -59,7 +69,7 @@ Você não vê os dados do consultório: nunca invente números nem diga que fez
   async chama(msgs) {
     let ult; for (const model of this.MODELOS) {
       const r = await Rede.pedir(this.URL + 'chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + this.cfg().chave, 'Content-Type': 'application/json' }, body: JSON.stringify({ model, messages: msgs, tools: this.ferramentas(), tool_choice: 'required', temperature: .1, max_completion_tokens: 900, reasoning_effort: 'low' }) }, 25000);
-      if (r.ok) { const m = r.j?.choices?.[0]?.message, c = m?.tool_calls?.[0]?.function; if (c) { try { return { nome: c.name, a: JSON.parse(c.arguments || '{}') || {} }; } catch {} } if (m?.content) return { nome: 'responder', a: { texto: m.content } }; ult = this.erro({ status: 0 }); continue; }
+      if (r.ok) { const m = r.j?.choices?.[0]?.message, l = (m?.tool_calls || []).slice(0, 3).map(x => { try { return { nome: x.function.name, a: JSON.parse(x.function.arguments || '{}') || {} }; } catch { return null; } }).filter(Boolean); if (l.length) return l; if (m?.content) return [{ nome: 'responder', a: { texto: m.content } }]; ult = this.erro({ status: 0 }); continue; }
       ult = this.erro(r); if (r.status === 401) break;
     } throw ult;
   },
@@ -70,13 +80,15 @@ Você não vê os dados do consultório: nunca invente números nem diga que fez
   // por voz, a sala inteira é ouvida: só vai para a IA o que começa como pedido ou pergunta
   PEDIDO: /^(assistente|quero|queria|preciso|me |mostr|list|cri|cadastr|agend|marc|remarc|desmarc|cancel|bloque|abr|faz|faca|coloc|anot|lanc|regist|calcul|som|compar|procur|busc|quant|qual|quais|quem|quando|onde|como|por que|o que|tem |da para|pode|consegue|muda|altera|atualiz|aument|diminu|orcamento|monta|explic|ajud)/,
   async pede(txt, n) {
-    if (!this.pronta() || Voz.on && !this.PEDIDO.test(n)) return false; const eu = ++this.n, lg = Ass.log(), pens = { h: '<span class="muted">Pensando…</span>' }, de = Perfil.atual; lg.push(pens); Ass.pinta(); let c;
+    if (!this.pronta() || Voz.on && !this.PEDIDO.test(n)) return false; const eu = ++this.n, lg = Ass.log(), pens = { h: '<span class="muted">Pensando…</span>' }, de = Perfil.atual; lg.push(pens); Ass.pinta(); let l;
     const m = this.mascara(txt), tira = () => { const i = lg.indexOf(pens); if (i >= 0) lg.splice(i, 1); };
-    try { c = await this.chama([{ role: 'system', content: this.sistema() }, ...this.conversa.slice(-6), { role: 'user', content: m }]); }
+    try { l = await this.chama([{ role: 'system', content: this.sistema() }, ...this.conversa.slice(-6), { role: 'user', content: m }]); }
     catch (e) { tira(); if (eu !== this.n || de !== Perfil.atual) { Ass.pinta(); return true; } if (e.rede) return false; Ass.perdido = true; return Ass.diz(esc(e.da ? e.message : 'A IA não conseguiu responder agora.')); }
     tira(); if (eu !== this.n || de !== Perfil.atual || !Ass.m) { Ass.pinta(); return true; } // já veio outro pedido, ou trocou de pessoa
-    this.conversa.push({ role: 'user', content: m }, { role: 'assistant', content: c.nome === 'responder' ? String(c.a.texto || '').slice(0, 500) : `(${c.nome}: ${JSON.stringify(c.a).slice(0, 300)})` }); if (this.conversa.length > 12) this.conversa.splice(0, this.conversa.length - 12);
-    Ass.perdido = false; this.origem = true; const f = { fazer: a => this.fazer(a), formulario: a => this.formulario(a), consultar: a => this.consultar(a), abrir: a => this.abrir(a), responder: a => this.responder(a) }[c.nome]; if (!f) return false; return await f(c.a) !== false;
+    this.conversa.push({ role: 'user', content: m }, { role: 'assistant', content: l.map(c => c.nome === 'responder' ? String(c.a.texto || '').slice(0, 500) : `(${c.nome}: ${JSON.stringify(c.a).slice(0, 300)})`).join('\n') }); if (this.conversa.length > 12) this.conversa.splice(0, this.conversa.length - 12);
+    // primeiro o que só mostra, depois o que pede confirmação, e por último o que sai da conversa (só um)
+    Ass.perdido = false; this.origem = true; const O = ['responder', 'consultar', 'fazer', 'formulario', 'abrir'], fz = l.filter(c => c.nome === 'fazer'); if (fz.length > 1) { fz[0].a.frases = fz.flatMap(c => c.a.frases || []); l = l.filter(c => c.nome !== 'fazer' || c === fz[0]); } l = l.filter(c => O.includes(c.nome)).sort((a, b) => O.indexOf(a.nome) - O.indexOf(b.nome)); let fez = false;
+    for (const c of l) { if (Ass.esp || !Ass.m) break; if (await this[c.nome](c.a) !== false) fez = true; } return fez;
   },
   async fazer(a) { const l = (Array.isArray(a.frases) ? a.frases : [a.frases]).map(x => this.volta(x).replace(/\s+/g, ' ').trim().slice(0, 300)).filter(Boolean).slice(0, 5); if (!l.length) return false; this.fila = l; return this.segue(); },
   // faz a próxima frase; se ela pedir confirmação ou escolha, o resto espera
